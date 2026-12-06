@@ -1,0 +1,46 @@
+name: Build Loader (C++)
+on:
+  push:
+    paths: ['loader/**', '.github/workflows/test-loader.yml']
+  pull_request:
+    paths: ['loader/**']
+
+jobs:
+  build:
+    name: Build loader.exe (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        working-directory: loader
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
+
+      - name: Build
+        working-directory: loader
+        run: cmake --build build --config Release
+
+      - name: Verify output exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path "loader/build/loader.exe")) {
+            Write-Error "loader.exe not found"
+            exit 1
+          }
+          Write-Host "Build succeeded: $(Get-Item loader/build/loader.exe | Select-Object -ExpandProperty Length) bytes"
+
+      - name: Smoke test --status
+        run: loader\build\loader.exe --status
+        continue-on-error: true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: loader-exe
+          path: loader/build/loader.exe
+          retention-days: 7

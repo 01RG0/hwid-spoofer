@@ -1,0 +1,84 @@
+name: Lint
+on:
+  push:
+  pull_request:
+
+jobs:
+  markdown:
+    name: Markdown Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint markdown files
+        uses: DavidAnson/markdownlint-cli2-action@v16
+        with:
+          globs: '**/*.md'
+          config: |
+            {
+              "default": true,
+              "MD013": false,
+              "MD033": false,
+              "MD041": false
+            }
+
+  ps-encoding:
+    name: PS File Encoding Check (no UTF-8 BOM issues)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PS files for em-dash and other PS 5.1 traps
+        shell: pwsh
+        run: |
+          $traps = @{
+            'Em-dash (U+2014)' = [char]0x2014
+            'En-dash (U+2013)' = [char]0x2013
+            'Smart quote open' = [char]0x201C
+            'Smart quote close' = [char]0x201D
+          }
+          $issues = @()
+          Get-ChildItem -Path . -Include *.ps1,*.psm1,*.psd1 -Recurse | ForEach-Object {
+            $content = [System.IO.File]::ReadAllText($_.FullName)
+            foreach ($name in $traps.Keys) {
+              if ($content.Contains($traps[$name])) {
+                $issues += "$($_.Name): contains $name"
+              }
+            }
+          }
+          if ($issues) { $issues | ForEach-Object { Write-Warning $_ }; exit 1 }
+          Write-Host "No PS 5.1 encoding traps found"
+
+  file-structure:
+    name: Expected Files Present
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all expected source files exist
+        run: |
+          required=(
+            "core/Spoofer.psm1" "core/Spoofer.psd1"
+            "core/Registry.ps1" "core/Network.ps1" "core/Filesystem.ps1"
+            "core/EventLogs.ps1" "core/Amcache.ps1" "core/Enum.ps1" "core/Accounts.ps1"
+            "core/Backup.ps1" "core/Session.ps1" "core/UPnP.ps1"
+            "core/HwidScan.ps1" "core/ShadowCopies.ps1" "core/SpooferTUI.ps1"
+            "cli/main.cpp" "cli/CMakeLists.txt" "cli/ui.h" "cli/ui.cpp"
+            "cli/storage.cpp" "cli/volume.cpp" "cli/mft.cpp" "cli/mac.cpp"
+            "cli/registry.cpp" "cli/ipv6.cpp" "cli/process.cpp"
+            "cli/backup.cpp" "cli/bootguid.cpp"
+            "driver/driver.c" "driver/smbios.c" "driver/acpi.c" "driver/pcie.c"
+            "driver/cpuid.c" "driver/gpu.c" "driver/edid.c" "driver/ram.c"
+            "driver/usb.c" "driver/bluetooth.c" "driver/audio.c" "driver/tpm.c"
+            "driver/mountmgr.c" "driver/nic.c" "driver/raidunit.c" "driver/usbcache.c"
+            "driver/seeds.c" "driver/spoofer.inf" "driver/CMakeLists.txt"
+            "loader/main.cpp" "loader/scm.cpp" "loader/seeds.cpp"
+            "loader/testsign.cpp" "loader/byovd.cpp" "loader/session.cpp"
+            "loader/CMakeLists.txt"
+            "tui.ps1" "README.md"
+          )
+          missing=()
+          for f in "${required[@]}"; do
+            [ -f "$f" ] || missing+=("$f")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "Missing files:"; printf '  %s\n' "${missing[@]}"; exit 1
+          fi
+          echo "All ${#required[@]} expected files present"

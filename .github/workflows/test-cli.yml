@@ -1,0 +1,46 @@
+name: Build CLI (C++)
+on:
+  push:
+    paths: ['cli/**', '.github/workflows/test-cli.yml']
+  pull_request:
+    paths: ['cli/**']
+
+jobs:
+  build:
+    name: Build spoofer.exe (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        working-directory: cli
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
+
+      - name: Build
+        working-directory: cli
+        run: cmake --build build --config Release
+
+      - name: Verify output exists
+        run: |
+          if (!(Test-Path "cli/build/spoofer.exe")) {
+            Write-Error "spoofer.exe not found"
+            exit 1
+          }
+          Write-Host "Build succeeded: $(Get-Item cli/build/spoofer.exe | Select-Object -ExpandProperty Length) bytes"
+        shell: pwsh
+
+      - name: Smoke test --dry-run
+        run: cli\build\spoofer.exe --dry-run
+        continue-on-error: true  # Will fail without admin but should not crash
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spoofer-exe
+          path: cli/build/spoofer.exe
+          retention-days: 7

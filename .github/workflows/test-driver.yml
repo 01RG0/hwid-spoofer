@@ -1,0 +1,62 @@
+name: Build Driver (WDK)
+on:
+  push:
+    paths: ['driver/**', '.github/workflows/test-driver.yml']
+  pull_request:
+    paths: ['driver/**']
+
+jobs:
+  syntax-check:
+    name: Driver C Syntax Check (clang)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM/clang
+        run: choco install llvm -y --no-progress
+        shell: pwsh
+
+      - name: Syntax-check driver sources (clang -fsyntax-only)
+        shell: pwsh
+        run: |
+          # Use clang to check syntax — not full WDK build, but catches most errors
+          $clang = "C:\Program Files\LLVM\bin\clang.exe"
+          $includes = @(
+            "-IC:\Program Files (x86)\Windows Kits\10\Include\10.0.22621.0\km",
+            "-IC:\Program Files (x86)\Windows Kits\10\Include\10.0.22621.0\shared"
+          )
+          $defines = @("-D_AMD64_", "-D__x86_64__", "-DNTDDI_VERSION=0x0A000007", "-D_WIN64", "-DWINVER=0x0A00")
+          $flags = @("-fsyntax-only", "-Wno-microsoft-anon-tag", "-Wno-unknown-pragmas", "-fms-extensions", "-fms-compatibility")
+          $sources = Get-ChildItem driver/ -Filter *.c | Select-Object -ExpandProperty FullName
+          $failed = @()
+          foreach ($src in $sources) {
+            $args = $flags + $defines + $includes + @($src)
+            & $clang @args
+            if ($LASTEXITCODE -ne 0) { $failed += $src }
+          }
+          if ($failed) {
+            Write-Error "Syntax errors in: $($failed -join ', ')"
+            exit 1
+          }
+          Write-Host "All $($sources.Count) driver source files pass syntax check"
+
+  cmake-configure:
+    name: Driver CMake Configure Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Check CMakeLists lists all source files
+        shell: pwsh
+        run: |
+          $cmake = Get-Content driver/CMakeLists.txt -Raw
+          $actual = Get-ChildItem driver/ -Filter *.c | Select-Object -ExpandProperty Name
+          $missing = $actual | Where-Object { $cmake -notmatch [regex]::Escape($_) }
+          if ($missing) {
+            Write-Error "Files on disk not in CMakeLists.txt: $($missing -join ', ')"
+            exit 1
+          }
+          Write-Host "CMakeLists.txt covers all $($actual.Count) source files"

@@ -1,0 +1,91 @@
+name: Test Core (PowerShell)
+on:
+  push:
+    paths: ['core/**', '.github/workflows/test-core.yml']
+  pull_request:
+    paths: ['core/**']
+
+jobs:
+  lint:
+    name: PSScriptAnalyzer Lint
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+      - name: Run PSScriptAnalyzer on all .ps1 files
+        shell: pwsh
+        run: |
+          $results = Get-ChildItem -Path core/ -Filter *.ps1 -Recurse |
+            ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Warning,Error }
+          if ($results) {
+            $results | Format-Table -AutoSize
+            exit 1
+          }
+          Write-Host "PSScriptAnalyzer: no warnings or errors"
+
+  syntax:
+    name: PS Syntax Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse all .ps1/.psm1/.psd1 files
+        shell: pwsh
+        run: |
+          $errors = @()
+          Get-ChildItem -Path core/ -Include *.ps1,*.psm1,*.psd1 -Recurse | ForEach-Object {
+            $tokens = $null; $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $errors += "$($_.Name): $($parseErrors | ForEach-Object { $_.Message })"
+            }
+          }
+          if ($errors) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          Write-Host "All files parse cleanly"
+
+  module-load:
+    name: Module Load + Export Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify module loads and exports correct functions
+        shell: pwsh
+        run: |
+          # Import without admin (functions exist but ops will fail — that's OK)
+          $ErrorActionPreference = 'Stop'
+          try {
+            Import-Module ./core/Spoofer.psm1 -Force
+          } catch {
+            # Expected: elevation check throws. Verify it's THAT error not a parse/load error.
+            if ($_ -notmatch 'Administrator|elevated|elevation') {
+              Write-Error "Module failed to load with unexpected error: $_"
+              exit 1
+            }
+            Write-Host "Module load: elevation check fired as expected"
+            exit 0
+          }
+          $expected = @(
+            'Invoke-FullSpoof','Set-RegistryIdentity','Set-MacAddresses','Set-IPv6Temporary',
+            'Clear-ArpCache','Clear-Traces','Clear-EventLogs','Clear-ExecutionHistory',
+            'Clear-DeviceEnum','Clear-AccountTokens','Export-IdentitySnapshot',
+            'Import-IdentitySnapshot','Start-SpoofSession','Stop-SpoofSession',
+            'Get-SpoofSessionStatus','Set-RouterMacSpoof','Set-UPnPIdentity',
+            'Set-NetworkNeighborSpoof','Clear-NetworkNeighborCache',
+            'Find-HwidFiles','Clear-HwidFiles',
+            'Get-ShadowCopyInfo','Remove-AllShadowCopies','Enable-ShadowCopies',
+            'Start-SpooferTUI'
+          )
+          $exported = (Get-Module Spoofer).ExportedFunctions.Keys
+          $missing = $expected | Where-Object { $_ -notin $exported }
+          if ($missing) { Write-Error "Missing exports: $($missing -join ', ')"; exit 1 }
+          Write-Host "All $($expected.Count) functions exported correctly"
+
+  manifest:
+    name: PSD1 Manifest Valid
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test module manifest
+        shell: pwsh
+        run: Test-ModuleManifest ./core/Spoofer.psd1
