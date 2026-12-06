@@ -22,6 +22,14 @@ static PDEVICE_OBJECT g_FilterDevices[MAX_VIDEO_DEVICES];
 static ULONG          g_FilterCount = 0;
 static PDRIVER_OBJECT g_GpuDriver   = NULL; /* set by InitGpuHook */
 
+/* Called from driver.c (after IoCreateDevice) so filter devices are owned
+ * by the spoofer's driver object, not by the video miniport's. */
+VOID
+GpuSetDriverObject(PDRIVER_OBJECT DriverObject)
+{
+    g_GpuDriver = DriverObject;
+}
+
 /* -----------------------------------------------------------------------
  * IRP completion routine — patch the response buffer before returning
  * to the caller.

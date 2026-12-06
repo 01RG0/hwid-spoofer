@@ -294,8 +294,14 @@ SetupVmxOnProcessor(KDPC *Dpc, PVOID DeferredContext,
     UNREFERENCED_PARAMETER(rip);
 
     s->Active = TRUE;
+
+    /* Signal before VMLAUNCH: on success the guest continues here (non-root mode)
+     * and signals; on failure execution falls through to the __vmx_off path.
+     * Either way the caller's wait is released. */
+    KeSetEvent((PKEVENT)Arg1, IO_NO_INCREMENT, FALSE);
+
     __vmx_vmlaunch();
-    /* If we reach here VMLAUNCH failed; Active stays TRUE but we are not in VMX guest */
+    /* If we reach here VMLAUNCH failed — guest never ran */
     s->Active = FALSE;
     __vmx_off();
 }

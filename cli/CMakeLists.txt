@@ -12,6 +12,7 @@ endif()
 
 add_executable(spoofer
     main.cpp
+    ui.cpp
     registry.cpp
     mac.cpp
     storage.cpp
@@ -35,4 +36,5 @@ target_link_libraries(spoofer PRIVATE
     shell32
     advapi32
     cfgmgr32
+    shlwapi
 )

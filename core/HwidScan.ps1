@@ -1,4 +1,5 @@
 #Requires -Version 5.1
+#Requires -RunAsAdministrator
 
 function Get-CurrentHWIDs {
     $guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name MachineGuid -ErrorAction SilentlyContinue).MachineGuid
@@ -57,9 +58,6 @@ function Find-HwidFiles {
     foreach ($root in $searchRoots) {
         if (-not (Test-Path $root)) { continue }
 
-        # Pick include filter: Temp roots get everything, others get structured extensions
-        $include = if ($root -match '\\Temp$') { $null } else { $null }  # recurse all, filter below
-
         Get-ChildItem -Path $root -Recurse -File -Force -ErrorAction SilentlyContinue |
         Where-Object {
             $_.Length -le 10MB -and
@@ -70,12 +68,17 @@ function Find-HwidFiles {
         } |
         ForEach-Object {
             $file = $_
-            # Binary check: read first 512 bytes, skip if null byte present
+            # Binary check: read only first 512 bytes via FileStream (ReadAllBytes + pipeline wastes up to 10 MB)
+            $isBinary = $false
+            $fs = $null
             try {
-                $bytes = [System.IO.File]::ReadAllBytes($file.FullName) |
-                    Select-Object -First 512
-                if ($bytes -contains 0) { return }
+                $fs  = [System.IO.File]::OpenRead($file.FullName)
+                $buf = New-Object byte[] 512
+                $n   = $fs.Read($buf, 0, 512)
+                if ($n -gt 0 -and ($buf[0..($n - 1)] -contains [byte]0)) { $isBinary = $true }
             } catch { return }
+            finally { if ($fs) { $fs.Close() } }
+            if ($isBinary) { return }
 
             $hits = Select-String -Path $file.FullName -Pattern $regex -ErrorAction SilentlyContinue
             if ($hits) {
@@ -191,14 +194,19 @@ function Clear-HwidFiles {
         }
     }
 
-    # Targeted glob patterns
-    @(
-        (Resolve-Path "$env:LOCALAPPDATA\**\cfg\device_*.json" -ErrorAction SilentlyContinue)
-        (Resolve-Path "$env:LOCALAPPDATA\**\logs\hwid*.log"    -ErrorAction SilentlyContinue)
-    ) | Where-Object { $_ } | ForEach-Object {
-        Remove-Item -Path $_.Path -Force -ErrorAction SilentlyContinue
-        Write-Host "[DELETED] $($_.Path)" -ForegroundColor Yellow
-    }
+    # Targeted recursive patterns — Resolve-Path does not support ** in PS 5.1; use Get-ChildItem -Recurse
+    Get-ChildItem -Path $env:LOCALAPPDATA -Recurse -Filter 'device_*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DirectoryName -match '\\cfg$' } |
+        ForEach-Object {
+            Remove-Item -Path $_.FullName -Force -ErrorAction SilentlyContinue
+            Write-Host "[DELETED] $($_.FullName)" -ForegroundColor Yellow
+        }
+    Get-ChildItem -Path $env:LOCALAPPDATA -Recurse -Filter 'hwid*.log' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DirectoryName -match '\\logs$' } |
+        ForEach-Object {
+            Remove-Item -Path $_.FullName -Force -ErrorAction SilentlyContinue
+            Write-Host "[DELETED] $($_.FullName)" -ForegroundColor Yellow
+        }
 
     Write-Host "[HwidScan] $total file(s) cleaned." -ForegroundColor Cyan
     return $total

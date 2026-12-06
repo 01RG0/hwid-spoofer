@@ -5,7 +5,7 @@
 static const wchar_t kRegKey[] = L"SOFTWARE\\HwidSpoofer";
 
 static HKEY OpenOrCreateKey(REGSAM access) {
-    HKEY hk;
+    HKEY hk = nullptr;
     RegCreateKeyExW(HKEY_LOCAL_MACHINE, kRegKey, 0, nullptr,
         REG_OPTION_NON_VOLATILE, access, nullptr, &hk, nullptr);
     return hk;

@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "seeds.h"
+#include "driver.h"
 #include <wdm.h>
 #include <wdmguid.h>
 #include <initguid.h>

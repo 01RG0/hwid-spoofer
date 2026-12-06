@@ -28,7 +28,7 @@ function Invoke-FullSpoof {
 
     Write-Host ""
     Write-Host "====================================================" -ForegroundColor Magenta
-    Write-Host "  HWID Spoofer — Full Spoof Sequence" -ForegroundColor Magenta
+    Write-Host "  HWID Spoofer  -- Full Spoof Sequence" -ForegroundColor Magenta
     Write-Host "====================================================" -ForegroundColor Magenta
     Write-Host ""
 

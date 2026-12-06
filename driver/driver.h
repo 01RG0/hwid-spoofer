@@ -9,6 +9,9 @@
 #include "nic.h"
 #include "raidunit.h"
 
+/* Global driver object — set by DriverEntry, used by filter modules */
+extern PDRIVER_OBJECT g_DriverObject;
+
 typedef struct _DEVICE_EXTENSION {
     PDEVICE_OBJECT  DeviceObject;
     UNICODE_STRING  SymbolicLink;

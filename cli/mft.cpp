@@ -8,18 +8,9 @@
 
 #pragma comment(lib, "bcrypt.lib")
 
-// NTFS structures
+// NTFS_FILE_RECORD_INPUT_BUFFER and NTFS_FILE_RECORD_OUTPUT_BUFFER are
+// already declared in <winioctl.h>; custom structs below are not in the SDK.
 #pragma pack(push, 1)
-struct NTFS_FILE_RECORD_INPUT_BUFFER {
-    LARGE_INTEGER FileReferenceNumber;
-};
-
-struct NTFS_FILE_RECORD_OUTPUT_BUFFER {
-    LARGE_INTEGER FileReferenceNumber;
-    DWORD FileRecordLength;
-    BYTE FileRecordBuffer[1]; // variable
-};
-
 struct MFT_RECORD_HEADER {
     DWORD Signature;         // 'FILE'
     WORD  UpdateSeqOffset;

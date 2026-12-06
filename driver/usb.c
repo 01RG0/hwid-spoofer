@@ -1,6 +1,7 @@
 #include "usb.h"
 #include "usbcache.h"
 #include "seeds.h"
+#include "driver.h"
 #include <wdm.h>
 #include <wdmguid.h>
 #include <initguid.h>
@@ -244,7 +245,7 @@ InitUsbHook(VOID)
         EventCategoryDeviceInterfaceChange,
         PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,
         (PVOID)&GUID_DEVINTERFACE_USB_DEVICE_LOCAL,
-        WdmLibGetDriverObject(),
+        g_DriverObject,
         UsbDeviceArrival,
         NULL,
         &g_UsbNotifyHandle);

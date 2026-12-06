@@ -34,18 +34,11 @@ function Invoke-EventLogScrub {
             $node.ParentNode.RemoveChild($node) | Out-Null
         }
 
-        # Clear log then re-import filtered events
+        # wevtutil has no selective-event reimport; full clear is the only option
         & wevtutil cl $LogName 2>$null
 
-        if ($doc.Events.Event.Count -gt 0) {
-            $filteredXml = [System.IO.Path]::GetTempFileName() + '.xml'
-            $doc.Save($filteredXml)
-            & wevtutil im $filteredXml /sq:true 2>$null | Out-Null
-            Remove-Item $filteredXml -Force -ErrorAction SilentlyContinue
-        }
-
         Remove-Item $tmpXml -Force -ErrorAction SilentlyContinue
-        Write-Host "    $LogName scrubbed ($($toRemove.Count) events removed)"
+        Write-Host "    $LogName cleared ($($toRemove.Count) fingerprint events detected)"
     } catch {
         # Fallback: just clear
         & wevtutil cl $LogName 2>$null
@@ -63,7 +56,7 @@ function Clear-EventLogs {
         try {
             Invoke-EventLogScrub -LogName $log
         } catch {
-            Write-Host "    $log: $_" -ForegroundColor Yellow
+            Write-Host "    ${log}: $_" -ForegroundColor Yellow
         }
     }
 

@@ -1,5 +1,6 @@
 #include "bluetooth.h"
 #include "seeds.h"
+#include "driver.h"
 #include <wdm.h>
 #include <wdmguid.h>
 #include <initguid.h>
@@ -153,7 +154,7 @@ InitBtHook(VOID)
         EventCategoryDeviceInterfaceChange,
         PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,
         (PVOID)&GUID_BTHPORT_DEVICE_INTERFACE_LOCAL,
-        WdmLibGetDriverObject(),
+        g_DriverObject,
         BtAdapterArrival,
         NULL,
         &g_BtNotifyHandle);

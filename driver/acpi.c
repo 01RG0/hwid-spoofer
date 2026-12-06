@@ -61,6 +61,9 @@ static VOID PatchOemFields(ACPI_TABLE_HEADER *h, ULONG BufLen)
     RecalcChecksum((PUCHAR)h, patchLen);
 }
 
+/* ---- ACPI MSDM product-key alphabet (excludes 0,1,O,I per MS key rules) ---- */
+static const CHAR kMsdmAlpha[] = "BCDFGHJKMNPQRTVWXY2346789"; /* 25 chars */
+
 /* ---- Secondary SFTI handler registered with smbios.c ---- */
 
 static VOID PatchAcpiBuffer(PSYSTEM_FIRMWARE_TABLE_INFORMATION Info)
@@ -118,9 +121,6 @@ static VOID PatchAcpiBuffer(PSYSTEM_FIRMWARE_TABLE_INFORMATION Info)
         }
     }
 }
-
-/* ---- ACPI MSDM product-key alphabet (excludes 0,1,O,I per MS key rules) ---- */
-static const CHAR kMsdmAlpha[] = "BCDFGHJKMNPQRTVWXY2346789"; /* 25 chars */
 
 /* ---- UEFI NVRAM fingerprint variables ---- */
 

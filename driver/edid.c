@@ -37,6 +37,14 @@ static PDEVICE_OBJECT g_EdidFilterDevices[MAX_EDID_DEVICES];
 static ULONG          g_EdidFilterCount = 0;
 static PDRIVER_OBJECT g_EdidDriver      = NULL;
 
+/* Called from driver.c (after IoCreateDevice) so filter devices are owned
+ * by the spoofer's driver object, not by the video miniport's. */
+VOID
+EdidSetDriverObject(PDRIVER_OBJECT DriverObject)
+{
+    g_EdidDriver = DriverObject;
+}
+
 /* -----------------------------------------------------------------------
  * Scan a response buffer for EDID blobs and patch them in place.
  * --------------------------------------------------------------------- */

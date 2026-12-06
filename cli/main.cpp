@@ -13,27 +13,10 @@
 #include "ipv6.h"
 #include "process.h"
 #include "backup.h"
+#include "ui.h"
 
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
-
-enum Color { GREEN = FOREGROUND_GREEN, RED = FOREGROUND_RED, YELLOW = FOREGROUND_RED | FOREGROUND_GREEN };
-
-static HANDLE g_hCon = INVALID_HANDLE_VALUE;
-
-static void Print(const wchar_t* tag, Color c, const wchar_t* msg) {
-    if (g_hCon == INVALID_HANDLE_VALUE)
-        g_hCon = GetStdHandle(STD_OUTPUT_HANDLE);
-
-    SetConsoleTextAttribute(g_hCon, (WORD)c | FOREGROUND_INTENSITY);
-    wprintf(L"[%s]", tag);
-    SetConsoleTextAttribute(g_hCon, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
-    wprintf(L" %s\n", msg);
-}
-
-#define OK(msg)   Print(L"OK",   GREEN,  msg)
-#define FAIL(msg) Print(L"FAIL", RED,    msg)
-#define SKIP(msg) Print(L"SKIP", YELLOW, msg)
 
 static bool HasArg(int argc, wchar_t* argv[], const wchar_t* flag) {
     for (int i = 1; i < argc; i++)
@@ -48,9 +31,13 @@ static const wchar_t* GetArg(int argc, wchar_t* argv[], const wchar_t* flag) {
 }
 
 int wmain(int argc, wchar_t* argv[]) {
+    PrintBanner();
+    PrintHeader();
+    PrintSeparator();
+
     // Elevation check
     if (!IsUserAnAdmin()) {
-        fwprintf(stderr, L"Error: must be run as Administrator.\n");
+        PrintFail(L"Must be run as Administrator.");
         return 1;
     }
 
@@ -59,6 +46,7 @@ int wmain(int argc, wchar_t* argv[]) {
     bool doVolume    = doAll || HasArg(argc, argv, L"--volume");
     bool doBootGuids = doAll || HasArg(argc, argv, L"--bootguids");
     bool doMft       = doAll || HasArg(argc, argv, L"--mft");
+    bool doTraces    = doAll || HasArg(argc, argv, L"--traces");
     bool doIpv6    = doAll || HasArg(argc, argv, L"--ipv6");
     bool doReg     = doAll || HasArg(argc, argv, L"--registry");
     bool doMac     = doAll || HasArg(argc, argv, L"--mac");
@@ -67,31 +55,32 @@ int wmain(int argc, wchar_t* argv[]) {
     bool dryRun    = HasArg(argc, argv, L"--dry-run");
     const wchar_t* backupArg = GetArg(argc, argv, L"--backup");
 
-    if (!doAll && !doStorage && !doVolume && !doBootGuids && !doMft && !doIpv6 && !doReg && !doMac && !doRestore && !backupArg) {
+    if (!doAll && !doStorage && !doVolume && !doBootGuids && !doMft && !doTraces && !doIpv6 && !doReg && !doMac && !doRestore && !backupArg) {
         wprintf(
             L"Usage: spoofer.exe [--all] [--registry] [--mac] [--storage] [--volume]\n"
-            L"                   [--bootguids] [--mft] [--ipv6] [--backup <path>] [--restore]\n"
-            L"                   [--no-core] [--dry-run]\n");
+            L"                   [--bootguids] [--mft] [--traces] [--ipv6]\n"
+            L"                   [--backup <path>] [--restore] [--no-core] [--dry-run]\n");
         return 0;
     }
 
-    if (dryRun) SKIP(L"Dry-run mode: no changes will be written");
+    if (dryRun) PrintWarn(L"Dry-run mode: no changes will be written");
 
     // --backup <path>: save snapshot now (before any spoofing)
     if (backupArg) {
         if (SaveBackup(backupArg))
-            OK(L"Identity snapshot saved");
+            PrintOk(L"Identity snapshot saved");
         else
-            FAIL(L"Snapshot save failed");
+            PrintFail(L"Snapshot save failed");
         if (!doAll) return 0;
     }
 
     if (doRestore) {
+        PrintSeparator();
         std::wstring bp = GetDefaultBackupPath();
         if (RestoreBackup(bp))
-            OK(L"Identity restored from backup");
+            PrintOk(L"Identity restored from backup");
         else
-            FAIL(L"Restore failed (no backup at default path?)");
+            PrintFail(L"Restore failed (no backup at default path?)");
         return 0;
     }
 
@@ -100,79 +89,129 @@ int wmain(int argc, wchar_t* argv[]) {
         std::wstring bp = GetDefaultBackupPath();
         if (GetFileAttributesW(bp.c_str()) == INVALID_FILE_ATTRIBUTES) {
             if (SaveBackup(bp))
-                OK(L"Auto-saved identity backup");
+                PrintOk(L"Auto-saved identity backup");
             else
-                FAIL(L"Auto-backup failed (continuing)");
+                PrintFail(L"Auto-backup failed (continuing)");
         } else {
-            SKIP(L"Backup already exists, skipping auto-save");
+            PrintWarn(L"Backup already exists, skipping auto-save");
         }
     }
 
+    PrintSeparator();
+
+    // step counter for --all progress bar (registry, mac, storage, volume, bootguids, mft, traces, ipv6 [+ core])
+    int step  = 0;
+    int total = doAll ? (8 + ((!noCore && !dryRun) ? 1 : 0)) : 0;
+
     // --all ordering: registry -> mac -> storage -> volume -> bootguids -> mft -> ipv6
     if (doReg) {
-        if (!dryRun && RandomizeRegistryIdentity())
-            OK(L"Registry identities randomized");
-        else if (dryRun)
-            SKIP(L"Registry [dry-run]");
-        else
-            FAIL(L"Registry randomization failed");
+        if (doAll) PrintProgress(L"Randomizing registry identities...", ++step, total);
+        if (!dryRun && RandomizeRegistryIdentity()) {
+            if (doAll) ClearProgress();
+            PrintOk(L"Registry identities randomized");
+        } else if (dryRun) {
+            if (doAll) ClearProgress();
+            PrintWarn(L"Registry [dry-run]");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"Registry randomization failed");
+        }
     }
 
     if (doMac) {
-        if (!dryRun && SpoofMacAddresses())
-            OK(L"MAC addresses spoofed");
-        else if (dryRun)
-            SKIP(L"MAC [dry-run]");
-        else
-            FAIL(L"MAC spoofing failed");
+        if (doAll) PrintProgress(L"Spoofing MAC addresses...", ++step, total);
+        if (!dryRun && SpoofMacAddresses()) {
+            if (doAll) ClearProgress();
+            PrintOk(L"MAC addresses spoofed");
+        } else if (dryRun) {
+            if (doAll) ClearProgress();
+            PrintWarn(L"MAC [dry-run]");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"MAC spoofing failed");
+        }
     }
 
     if (doStorage) {
-        if (SpoofStorageSerials(dryRun))
-            OK(dryRun ? L"Storage serials [dry-run ok]" : L"Storage serials spoofed");
-        else
-            FAIL(L"Storage serial spoof failed");
+        if (doAll) PrintProgress(L"Spoofing storage serials...", ++step, total);
+        if (SpoofStorageSerials(dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"Storage serials [dry-run ok]" : L"Storage serials spoofed");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"Storage serial spoof failed");
+        }
     }
 
     if (doVolume) {
-        if (SpoofVolumeGuids(dryRun))
-            OK(dryRun ? L"Volume GUIDs [dry-run ok]" : L"Volume GUIDs spoofed");
-        else
-            FAIL(L"Volume GUID spoof failed");
+        if (doAll) PrintProgress(L"Spoofing volume GUIDs...", ++step, total);
+        if (SpoofVolumeGuids(dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"Volume GUIDs [dry-run ok]" : L"Volume GUIDs spoofed");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"Volume GUID spoof failed");
+        }
     }
 
     if (doBootGuids) {
-        if (SpoofBootGuids(dryRun))
-            OK(dryRun ? L"BCD GUIDs [dry-run ok]" : L"BCD entry descriptions normalized");
-        else
-            FAIL(L"BCD GUID spoof failed");
+        if (doAll) PrintProgress(L"Spoofing BCD GUIDs...", ++step, total);
+        if (SpoofBootGuids(dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"BCD GUIDs [dry-run ok]" : L"BCD entry descriptions normalized");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"BCD GUID spoof failed");
+        }
     }
 
     if (doMft) {
+        if (doAll) PrintProgress(L"Patching NTFS MFT metadata...", ++step, total);
         wchar_t sysDrive[16];
         DWORD driveLen = GetEnvironmentVariableW(L"SystemDrive", sysDrive, 16);
         if (driveLen == 0) wcscpy_s(sysDrive, L"C:");
         std::wstring vol(sysDrive);
 
-        if (PatchNtfsMetadata(vol, dryRun))
-            OK(dryRun ? L"MFT metadata [dry-run ok]" : L"NTFS MFT metadata patched");
-        else
-            FAIL(L"MFT metadata patch failed");
+        if (PatchNtfsMetadata(vol, dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"MFT metadata [dry-run ok]" : L"NTFS MFT metadata patched");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"MFT metadata patch failed");
+        }
 
-        NormalizeSuspiciousFileTimes(dryRun);
+    }
+
+    if (doTraces) {
+        if (doAll) PrintProgress(L"Normalizing file timestamps...", ++step, total);
+        if (NormalizeSuspiciousFileTimes(dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"File traces [dry-run ok]" : L"Suspicious file timestamps normalized");
+        } else {
+            if (doAll) ClearProgress();
+            PrintWarn(L"Traces: no recent files found to normalize");
+        }
     }
 
     if (doIpv6) {
-        if (!dryRun && RotateIPv6TemporaryAddresses())
-            OK(L"IPv6 temporary addresses rotated");
-        else if (dryRun)
-            SKIP(L"IPv6 [dry-run]");
-        else
-            SKIP(L"IPv6: no temporary addresses found");
+        if (doAll) PrintProgress(L"Rotating IPv6 temporary addresses...", ++step, total);
+        if (!dryRun && RotateIPv6TemporaryAddresses()) {
+            if (doAll) ClearProgress();
+            PrintOk(L"IPv6 temporary addresses rotated");
+        } else if (dryRun) {
+            if (doAll) ClearProgress();
+            PrintWarn(L"IPv6 [dry-run]");
+        } else {
+            if (doAll) ClearProgress();
+            PrintWarn(L"IPv6: no temporary addresses found");
+        }
     }
+
+    PrintSeparator();
 
     // Core PS script (unless --no-core)
     if (doAll && !noCore && !dryRun) {
+        PrintProgress(L"Running core PowerShell script...", ++step, total);
         wchar_t exeDir[MAX_PATH];
         GetModuleFileNameW(nullptr, exeDir, MAX_PATH);
         // Strip filename
@@ -180,13 +219,14 @@ int wmain(int argc, wchar_t* argv[]) {
             if (exeDir[i] == L'\\') { exeDir[i+1] = 0; break; }
         }
         std::wstring scriptPath = std::wstring(exeDir) + L"core.ps1";
+        ClearProgress();
 
         if (RunPowerShellCore(scriptPath))
-            OK(L"Core PowerShell script executed");
+            PrintOk(L"Core PowerShell script executed");
         else
-            FAIL(L"Core PowerShell script failed");
+            PrintFail(L"Core PowerShell script failed");
     } else if (doAll && noCore) {
-        SKIP(L"Core script (--no-core)");
+        PrintWarn(L"Core script (--no-core)");
     }
 
     return 0;

@@ -126,7 +126,7 @@ InitRamHook(VOID)
 
     PDEVICE_OBJECT filterDev = NULL;
     status = IoCreateDevice(
-        WdmLibGetDriverObject(),
+        g_DriverObject,
         sizeof(DEVICE_EXTENSION),
         NULL,
         FILE_DEVICE_BUS_EXTENDER,

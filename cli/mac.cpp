@@ -21,7 +21,7 @@ static bool WriteMacToRegistry(const wchar_t* enumKey, const BYTE mac[6]) {
     swprintf_s(hexStr, L"%02X%02X%02X%02X%02X%02X",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
-    HKEY hk;
+    HKEY hk = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, enumKey, 0, KEY_SET_VALUE, &hk) != ERROR_SUCCESS) {
         // try enumerate numeric subkeys
         wchar_t subkey[256];
@@ -34,7 +34,7 @@ static bool WriteMacToRegistry(const wchar_t* enumKey, const BYTE mac[6]) {
     }
 
     bool ok = (RegSetValueExW(hk, L"NetworkAddress", 0, REG_SZ,
-        (BYTE*)hexStr, (DWORD)wcslen(hexStr) * 2) == ERROR_SUCCESS);
+        (BYTE*)hexStr, (DWORD)(wcslen(hexStr) + 1) * 2) == ERROR_SUCCESS);
     RegCloseKey(hk);
     return ok;
 }

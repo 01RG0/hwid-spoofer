@@ -1,9 +1,12 @@
 #include "driver.h"
+#include "gpu.h"
+#include "edid.h"
 
 #define DEVICE_NAME     L"\\Device\\HwidSpoofer"
 #define SYMLINK_NAME    L"\\DosDevices\\HwidSpoofer"
 
 static UNICODE_STRING g_SymbolicLink = {0};
+PDRIVER_OBJECT g_DriverObject = NULL;
 
 DRIVER_UNLOAD SpooferUnload;
 DRIVER_DISPATCH SpooferDispatchCreateClose;
@@ -71,6 +74,8 @@ DriverEntry(
     UNREFERENCED_PARAMETER(RegistryPath);
     PAGED_CODE();
 
+    g_DriverObject = DriverObject;
+
     RtlInitUnicodeString(&deviceName, DEVICE_NAME);
     RtlInitUnicodeString(&g_SymbolicLink, SYMLINK_NAME);
 
@@ -99,6 +104,10 @@ DriverEntry(
     DriverObject->MajorFunction[IRP_MJ_CREATE] =
     DriverObject->MajorFunction[IRP_MJ_CLOSE]  = SpooferDispatchCreateClose;
     DriverObject->DriverUnload                  = SpooferUnload;
+
+    /* filter modules attach their own devices; hand them our driver object */
+    GpuSetDriverObject(DriverObject);
+    EdidSetDriverObject(DriverObject);
 
     /* load seeds first; hooks read g_Seeds */
     status = InitSeeds();
@@ -136,6 +145,22 @@ DriverEntry(
     return STATUS_SUCCESS;
 
 Cleanup:
+    /* all Cleanup* are safe when their module never initialized */
+    CleanupRaidUnitHook();
+    CleanupNicHook();
+    CleanupMountMgrHook();
+    CleanupTpmHook();
+    CleanupAudioHook();
+    CleanupBtHook();
+    CleanupUsbHook();
+    CleanupRamHook();
+    CleanupEdidHook();
+    CleanupGpuHook();
+    CleanupCpuidShim();
+    CleanupPcieHook();
+    CleanupAcpiHook();
+    CleanupSmbiosHook();
+
     IoDeleteSymbolicLink(&g_SymbolicLink);
     IoDeleteDevice(deviceObject);
     return status;

@@ -20,8 +20,10 @@ function Set-RegistryIdentity {
 
     # MachineGuid
     $guid = New-RandomGuid
-    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name 'MachineGuid' -Value $guid -Type String -Force
-    Write-Host "    MachineGuid       -> $guid"
+    try {
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name 'MachineGuid' -Value $guid -Type String -Force -ErrorAction Stop
+        Write-Host "    MachineGuid       -> $guid"
+    } catch { Write-Host "    MachineGuid write failed: $_" -ForegroundColor Yellow }
 
     # HwProfileGuid
     $hpGuid = New-RandomGuid
@@ -31,16 +33,20 @@ function Set-RegistryIdentity {
         Write-Host "    HwProfileGuid     -> $hpGuid"
     }
 
-    # ProductId
-    $pid = New-RandomProductId
-    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name 'ProductId' -Value $pid -Type String -Force
-    Write-Host "    ProductId         -> $pid"
+    # ProductId — $pid is a PS automatic variable (process ID); use $prodId
+    $prodId = New-RandomProductId
+    try {
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name 'ProductId' -Value $prodId -Type String -Force -ErrorAction Stop
+        Write-Host "    ProductId         -> $prodId"
+    } catch { Write-Host "    ProductId write failed: $_" -ForegroundColor Yellow }
 
     # InstallDate — random Unix timestamp 90-730 days ago
     $daysAgo = Get-Random -Minimum 90 -Maximum 730
     $installDate = [int][double]::Parse((Get-Date).AddDays(-$daysAgo).Subtract([datetime]'1970-01-01').TotalSeconds)
-    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name 'InstallDate' -Value $installDate -Type DWord -Force
-    Write-Host "    InstallDate       -> $installDate ($daysAgo days ago)"
+    try {
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name 'InstallDate' -Value $installDate -Type DWord -Force -ErrorAction Stop
+        Write-Host "    InstallDate       -> $installDate ($daysAgo days ago)"
+    } catch { Write-Host "    InstallDate write failed: $_" -ForegroundColor Yellow }
 
     # SQMClient MachineId
     $sqmGuid = New-RandomGuid
