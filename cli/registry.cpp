@@ -3,6 +3,7 @@
 #include <bcrypt.h>
 #include <objbase.h>
 #include <wchar.h>
+#include <string>
 #include <stdio.h>
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "ole32.lib")

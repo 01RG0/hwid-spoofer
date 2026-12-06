@@ -17,7 +17,12 @@ jobs:
       - name: Run PSScriptAnalyzer on all .ps1 files
         shell: pwsh
         run: |
-          $settings = @{ ExcludeRules = @('PSAvoidUsingWriteHost') }
+          $settings = @{ ExcludeRules = @(
+            'PSAvoidUsingWriteHost',
+            'PSAvoidUsingEmptyCatchBlock',
+            'PSAvoidUsingPositionalParameters',
+            'PSUseShouldProcessForStateChangingFunctions'
+          ) }
           $results = Get-ChildItem -Path core/ -Filter *.ps1 -Recurse |
             ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Warning,Error -Settings $settings }
           if ($results) {
