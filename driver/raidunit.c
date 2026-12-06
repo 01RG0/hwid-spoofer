@@ -48,7 +48,7 @@ FindStorportBase(VOID)
     if (!mods) return STATUS_INSUFFICIENT_RESOURCES;
 
     status = ZwQuerySystemInformation(SystemModuleInformation, mods, len, NULL);
-    if (!NT_SUCCESS(status)) { ExFreePool(mods); return status; }
+    if (!NT_SUCCESS(status)) { ExFreePoolWithTag(mods, 'RUsp'); return status; }
 
     for (ULONG i = 0; i < mods->NumberOfModules; i++) {
         PCHAR name = (PCHAR)mods->Modules[i].FullPathName +
@@ -60,7 +60,7 @@ FindStorportBase(VOID)
         }
     }
 
-    ExFreePool(mods);
+    ExFreePoolWithTag(mods, 'RUsp');
     return g_StorportBase ? STATUS_SUCCESS : STATUS_NOT_FOUND;
 }
 

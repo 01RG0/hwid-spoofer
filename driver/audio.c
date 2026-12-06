@@ -133,7 +133,7 @@ InitAudioHook(VOID)
         EventCategoryDeviceInterfaceChange,
         PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,
         (PVOID)&KSCATEGORY_AUDIO_LOCAL,
-        WdmLibGetDriverObject(),
+        g_DriverObject,
         AudioDeviceArrival,
         NULL,
         &g_AudioNotifyHandle);

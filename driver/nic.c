@@ -12,6 +12,7 @@
 
 #include "nic.h"
 #include "seeds.h"
+#include "driver.h"
 #include <wdm.h>
 #include <wdmguid.h>
 #include <initguid.h>
@@ -270,7 +271,7 @@ InitNicHook(VOID)
         EventCategoryDeviceInterfaceChange,
         PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,
         (PVOID)&GUID_NDIS_LAN_CLASS_LOCAL,
-        WdmLibGetDriverObject(),
+        g_DriverObject,
         NicInterfaceArrival,
         NULL,
         &g_NicNotifyHandle);

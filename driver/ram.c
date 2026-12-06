@@ -134,10 +134,10 @@ InitRamHook(VOID)
         FALSE,
         &filterDev);
 
-    ObDereferenceObject(fileObj);
-
-    if (!NT_SUCCESS(status))
+    if (!NT_SUCCESS(status)) {
+        ObDereferenceObject(fileObj);
         return STATUS_SUCCESS; /* graceful fallback */
+    }
 
     PDEVICE_EXTENSION ext = (PDEVICE_EXTENSION)filterDev->DeviceExtension;
     RtlZeroMemory(ext, sizeof(*ext));
@@ -146,6 +146,7 @@ InitRamHook(VOID)
 
     g_RamFilter = filterDev;
     g_RamLower  = IoAttachDeviceToDeviceStack(filterDev, smbusDev);
+    ObDereferenceObject(fileObj);   /* safe to release after attach */
 
     if (!g_RamLower) {
         IoDeleteDevice(filterDev);

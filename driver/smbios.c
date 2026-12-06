@@ -238,7 +238,7 @@ static VOID SpoofExpBootEnvironmentInfo(VOID)
         ntos     = mods->Modules[0].ImageBase;   /* ntoskrnl is always first */
         ntosSize = mods->Modules[0].ImageSize;
     }
-    ExFreePool(mods);
+    ExFreePoolWithTag(mods, 'EBei');
     if (!ntos) return;
 
     /* Step 2: scan .data section for the struct signature.

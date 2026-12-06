@@ -127,10 +127,10 @@ InitTpmHook(VOID)
         FALSE,
         &filterDev);
 
-    ObDereferenceObject(fileObj);
-
-    if (!NT_SUCCESS(status))
+    if (!NT_SUCCESS(status)) {
+        ObDereferenceObject(fileObj);
         return status;
+    }
 
     PDEVICE_EXTENSION ext = (PDEVICE_EXTENSION)filterDev->DeviceExtension;
     RtlZeroMemory(ext, sizeof(*ext));
@@ -139,6 +139,7 @@ InitTpmHook(VOID)
 
     g_TpmFilter = filterDev;
     g_TpmLower  = IoAttachDeviceToDeviceStack(filterDev, tpmDev);
+    ObDereferenceObject(fileObj);   /* safe to release after attach */
 
     if (!g_TpmLower) {
         IoDeleteDevice(filterDev);
