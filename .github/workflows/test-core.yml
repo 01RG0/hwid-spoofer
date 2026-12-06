@@ -57,37 +57,32 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify module loads and exports correct functions
-        shell: powershell  # Use Windows PS 5.1 — module targets PS 5.1 (#Requires -Version 5.1)
+      - name: Verify PSD1 and PSM1 export lists match
+        shell: pwsh
         run: |
-          # Import without admin (functions exist but ops will fail — that's OK)
+          # Static check: compare PSD1 FunctionsToExport vs PSM1 Export-ModuleMember
+          # Does not load the module (avoids elevation / console / registry issues in CI)
           $ErrorActionPreference = 'Stop'
-          try {
-            Import-Module ./core/Spoofer.psm1 -Force
-          } catch {
-            # Expected: elevation check throws. Verify it's THAT error not a parse/load error.
-            if ($_ -notmatch 'Administrator|elevated|elevation') {
-              Write-Error "Module failed to load with unexpected error: $_"
-              exit 1
-            }
-            Write-Host "Module load: elevation check fired as expected"
-            exit 0
-          }
-          $expected = @(
-            'Invoke-FullSpoof','Set-RegistryIdentity','Set-MacAddresses','Set-IPv6Temporary',
-            'Clear-ArpCache','Clear-Traces','Clear-EventLogs','Clear-ExecutionHistory',
-            'Clear-DeviceEnum','Clear-AccountTokens','Export-IdentitySnapshot',
-            'Import-IdentitySnapshot','Start-SpoofSession','Stop-SpoofSession',
-            'Get-SpoofSessionStatus','Set-RouterMacSpoof','Set-UPnPIdentity',
-            'Set-NetworkNeighborSpoof','Clear-NetworkNeighborCache',
-            'Find-HwidFiles','Clear-HwidFiles',
-            'Get-ShadowCopyInfo','Remove-AllShadowCopies','Enable-ShadowCopies',
-            'Start-SpooferTUI'
-          )
-          $exported = (Get-Module Spoofer).ExportedFunctions.Keys
-          $missing = $expected | Where-Object { $_ -notin $exported }
-          if ($missing) { Write-Error "Missing exports: $($missing -join ', ')"; exit 1 }
-          Write-Host "All $($expected.Count) functions exported correctly"
+
+          # Read PSD1
+          $psd1 = Import-PowerShellDataFile ./core/Spoofer.psd1
+          $psd1Fns = @($psd1.FunctionsToExport) | Sort-Object
+
+          # Extract function names from Export-ModuleMember in PSM1
+          $psm1 = Get-Content ./core/Spoofer.psm1 -Raw
+          $block = [regex]::Match($psm1, "Export-ModuleMember\s+-Function\s+@\(([^)]+)\)")
+          if (-not $block.Success) { Write-Error "Export-ModuleMember block not found in Spoofer.psm1"; exit 1 }
+          $psm1Fns = [regex]::Matches($block.Groups[1].Value, "'([^']+)'") |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object
+
+          $inPsd1NotPsm1 = $psd1Fns | Where-Object { $_ -notin $psm1Fns }
+          $inPsm1NotPsd1 = $psm1Fns | Where-Object { $_ -notin $psd1Fns }
+
+          if ($inPsd1NotPsm1) { Write-Error "In PSD1 but missing from PSM1: $($inPsd1NotPsm1 -join ', ')"; exit 1 }
+          if ($inPsm1NotPsd1) { Write-Error "In PSM1 but missing from PSD1: $($inPsm1NotPsd1 -join ', ')"; exit 1 }
+
+          Write-Host "OK: PSD1 and PSM1 agree on $($psd1Fns.Count) exported functions"
+          $psd1Fns | ForEach-Object { Write-Host "  - $_" }
 
   manifest:
     name: PSD1 Manifest Valid
