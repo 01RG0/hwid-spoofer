@@ -1,0 +1,93 @@
+name: Build & Release Tools
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-tools:
+    name: Build toggle.exe + backup.exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build CLI (spoofer.exe)
+        working-directory: cli
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
+          cmake --build build --config Release
+
+      - name: Build Loader (loader.exe)
+        working-directory: loader
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
+          cmake --build build --config Release
+
+      - name: Build Tools (toggle.exe + backup.exe)
+        working-directory: tools
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
+          cmake --build build --config Release
+
+      - name: Verify outputs
+        shell: pwsh
+        run: |
+          $files = @(
+            'cli/build/spoofer.exe',
+            'loader/build/loader.exe',
+            'tools/build/toggle.exe',
+            'tools/build/backup.exe'
+          )
+          foreach ($f in $files) {
+            if (Test-Path $f) {
+              $size = [math]::Round((Get-Item $f).Length / 1KB)
+              Write-Host "OK  $f  (${size} KB)" -ForegroundColor Green
+            } else {
+              Write-Error "MISSING: $f"
+            }
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hwid-spoofer-tools-x64
+          path: |
+            cli/build/spoofer.exe
+            loader/build/loader.exe
+            tools/build/toggle.exe
+            tools/build/backup.exe
+          retention-days: 30
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            cli/build/spoofer.exe
+            loader/build/loader.exe
+            tools/build/toggle.exe
+            tools/build/backup.exe
+          body: |
+            ## HWID Spoofer ${{ github.ref_name }}
+
+            ### Downloads
+            | File | Description |
+            |------|-------------|
+            | `toggle.exe` | VPN-style session on/off toggle |
+            | `backup.exe` | Identity backup and restore |
+            | `spoofer.exe` | CLI — storage, volume, MFT, IPv6 |
+            | `loader.exe` | Driver loader + seed generator |
+
+            ### Quick Start
+            ```
+            backup.exe save          # backup real identity first
+            toggle.exe on            # turn spoof ON
+            toggle.exe off           # turn spoof OFF (restore)
+            ```
+            Requires Administrator. Driver layer needs `loader.exe --load driver\spoofer.sys` first.
