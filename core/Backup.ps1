@@ -5,8 +5,16 @@ $script:NicClassKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E3
 function Export-IdentitySnapshot {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$Path
+        [string]$Path = ''
     )
+
+    # Auto-generate path if not supplied
+    if (-not $Path) {
+        $dir = "$env:ProgramData\HwidSpoofer"
+        if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $Path  = "$dir\backup-$stamp.json"
+    }
 
     # Collect MACs: prefer registry NetworkAddress (the value Set-MacAddresses writes); fall back to adapter's current MAC.
     $macs = @{}
@@ -46,8 +54,18 @@ function Export-IdentitySnapshot {
 function Import-IdentitySnapshot {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$Path
+        [string]$Path = ''
     )
+
+    # Auto-find most recent backup if not supplied
+    if (-not $Path) {
+        $dir   = "$env:ProgramData\HwidSpoofer"
+        $latest = Get-ChildItem "$dir\backup-*.json" -ErrorAction SilentlyContinue |
+                  Sort-Object CreationTime -Descending | Select-Object -First 1
+        if (-not $latest) { Write-Error "No backups found in $dir"; return }
+        $Path = $latest.FullName
+        Write-Host "[*] Using most recent backup: $Path" -ForegroundColor Gray
+    }
 
     if (-not (Test-Path $Path)) {
         Write-Host "[!] Snapshot file not found: $Path" -ForegroundColor Red
