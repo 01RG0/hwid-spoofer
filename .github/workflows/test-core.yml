@@ -21,7 +21,9 @@ jobs:
             'PSAvoidUsingWriteHost',
             'PSAvoidUsingEmptyCatchBlock',
             'PSAvoidUsingPositionalParameters',
-            'PSUseShouldProcessForStateChangingFunctions'
+            'PSUseShouldProcessForStateChangingFunctions',
+            'PSUseSingularNouns',
+            'PSAvoidUsingWMICmdlet'
           ) }
           $results = Get-ChildItem -Path core/ -Filter *.ps1 -Recurse |
             ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Warning,Error -Settings $settings }

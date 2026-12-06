@@ -22,6 +22,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 . "$PSScriptRoot\ShadowCopies.ps1"
 . "$PSScriptRoot\UPnP.ps1"
 . "$PSScriptRoot\ComputerName.ps1"
+. "$PSScriptRoot\SpooferTUI.ps1"
 
 function Invoke-FullSpoof {
     [CmdletBinding()]

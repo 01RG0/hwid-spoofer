@@ -6,6 +6,10 @@
 #include <cfgmgr32.h>
 #include <stdio.h>
 #include <string>
+// DN_NO_DISABLE not in all SDK versions
+#ifndef DN_NO_DISABLE
+#define DN_NO_DISABLE 0x00008000
+#endif
 
 #pragma comment(lib, "setupapi.lib")
 #pragma comment(lib, "bcrypt.lib")
