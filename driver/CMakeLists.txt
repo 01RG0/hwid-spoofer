@@ -39,13 +39,13 @@ set(DRIVER_SOURCES
     edid.c
     ram.c
     usb.c
+    usbcache.c
     bluetooth.c
     audio.c
     tpm.c
     mountmgr.c
     nic.c
     raidunit.c
-    usbcache.c
     spoofer.rc
 )
 
