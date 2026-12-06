@@ -1,0 +1,39 @@
+[Version]
+Signature="$Windows NT$"
+Class=System
+ClassGuid={4D36E97D-E325-11CE-BFC1-08002BE10318}
+Provider=%ManufacturerName%
+DriverVer=12/06/2024,1.0.0.1
+CatalogFile=spoofer.cat
+PnpLockDown=1
+
+[DestinationDirs]
+DefaultDestDir=12
+
+[Manufacturer]
+%ManufacturerName%=Standard,NT$ARCH$.10.0...17763
+
+[Standard.NT$ARCH$.10.0...17763]
+%SpooferDeviceName%=Spoofer_Device, Root\HwidSpoofer
+
+[Spoofer_Device.NT]
+CopyFiles=Drivers_Dir
+
+[Drivers_Dir]
+spoofer.sys
+
+[Spoofer_Device.NT.Services]
+AddService=HwidSpoofer,0x00000002,Spoofer_Service_Inst
+
+[Spoofer_Service_Inst]
+DisplayName=%SpooferDisplayName%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%12%\spoofer.sys
+LoadOrderGroup=Extended Base
+
+[Strings]
+ManufacturerName="HwidSpoofer"
+SpooferDeviceName="HWID Spoofer"
+SpooferDisplayName="HWID Spoofer Driver"
