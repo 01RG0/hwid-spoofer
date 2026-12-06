@@ -3,3 +3,4 @@
 
 NTSTATUS InitCpuidShim(VOID);
 VOID     CleanupCpuidShim(VOID);
+VOID     PrepareBrandString(VOID);

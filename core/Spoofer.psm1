@@ -21,6 +21,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 . "$PSScriptRoot\HwidScan.ps1"
 . "$PSScriptRoot\ShadowCopies.ps1"
 . "$PSScriptRoot\UPnP.ps1"
+. "$PSScriptRoot\ComputerName.ps1"
 
 function Invoke-FullSpoof {
     [CmdletBinding()]
@@ -44,7 +45,8 @@ function Invoke-FullSpoof {
         @{ Name = 'Account Tokens';       Fn = { Clear-AccountTokens   } },
         @{ Name = 'HWID File Scan';       Fn = { Clear-HwidFiles       } },
         @{ Name = 'Shadow Copies';        Fn = { Remove-AllShadowCopies} },
-        @{ Name = 'Router MAC + UPnP Identity'; Fn = { Set-NetworkNeighborSpoof } }
+        @{ Name = 'Router MAC + UPnP Identity'; Fn = { Set-NetworkNeighborSpoof } },
+        @{ Name = 'Computer Name + SID';       Fn = { Set-ComputerIdentity; Set-MachineSid } }
     )
 
     $ok   = 0
@@ -93,5 +95,8 @@ Export-ModuleMember -Function @(
     'Clear-HwidFiles',
     'Get-ShadowCopyInfo',
     'Remove-AllShadowCopies',
-    'Enable-ShadowCopies'
+    'Enable-ShadowCopies',
+    'Set-ComputerIdentity',
+    'Set-MachineSid',
+    'Start-SpooferTUI'
 )

@@ -69,6 +69,53 @@ static bool GuidEq(const GUID& a, const GUID& b) {
     return memcmp(&a, &b, sizeof(GUID)) == 0;
 }
 
+bool SpoofVolumeSerialNumbers(bool dryRun) {
+    wchar_t volName[MAX_PATH];
+    HANDLE hFind = FindFirstVolumeW(volName, MAX_PATH);
+    if (hFind == INVALID_HANDLE_VALUE) return false;
+
+    do {
+        wchar_t paths[MAX_PATH];
+        DWORD len = 0;
+        if (!GetVolumePathNamesForVolumeNameW(volName, paths, MAX_PATH, &len)) continue;
+        if (len == 0 || paths[0] == 0) continue;
+
+        DWORD newSerial = 0;
+        BCryptGenRandom(NULL, (BYTE*)&newSerial, 4, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+
+        if (dryRun) {
+            wprintf(L"  [DRY] Volume %s serial -> %08X\n", paths, newSerial);
+            continue;
+        }
+
+        // Write via raw disk handle to NTFS boot sector offset 0x48
+        std::wstring devPath = L"\\\\.\\";
+        devPath += paths[0]; // drive letter
+        devPath.pop_back();  // remove backslash: "\\.\C:"
+
+        HANDLE hVol = CreateFileW(devPath.c_str(), GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (hVol == INVALID_HANDLE_VALUE) continue;
+
+        BYTE bootSector[512];
+        DWORD bytesRead;
+        SetFilePointer(hVol, 0, NULL, FILE_BEGIN);
+        if (ReadFile(hVol, bootSector, 512, &bytesRead, NULL) && bytesRead == 512) {
+            if (memcmp(bootSector + 3, "NTFS", 4) == 0) {
+                memcpy(bootSector + 0x48, &newSerial, 4);
+                SetFilePointer(hVol, 0, NULL, FILE_BEGIN);
+                DWORD written;
+                WriteFile(hVol, bootSector, 512, &written, NULL);
+                wprintf(L"  [OK] Volume %s serial -> %08X\n", paths, newSerial);
+            }
+        }
+        CloseHandle(hVol);
+
+    } while (FindNextVolumeW(hFind, volName, MAX_PATH));
+    FindVolumeClose(hFind);
+    return true;
+}
+
 bool SpoofSystemVolumeGuid(bool dryRun) {
     wchar_t sysDrive[16];
     DWORD len = GetEnvironmentVariableW(L"SystemDrive", sysDrive, 16);

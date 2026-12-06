@@ -96,6 +96,32 @@ static std::wstring FindEnumKeyForPath(const std::wstring& devicePath) {
     return L"";
 }
 
+static const wchar_t* kFakeModels[] = {
+    L"Samsung SSD 870 EVO 1TB",
+    L"WD Blue SN570 1TB NVMe",
+    L"Seagate Barracuda 2TB",
+    L"Crucial MX500 500GB",
+    L"Kingston A2000 500GB NVMe",
+    L"Toshiba DT01ACA200",
+    L"WD Black 2TB Performance",
+    L"Samsung 980 PRO 1TB NVMe"
+};
+static const int kFakeModelCount = 8;
+
+static std::wstring GetFakeModel() {
+    srand((unsigned)GetTickCount64());
+    return kFakeModels[rand() % kFakeModelCount];
+}
+
+static std::wstring GetFakeFirmware() {
+    wchar_t buf[5];
+    const wchar_t hex[] = L"0123456789ABCDEF";
+    srand((unsigned)GetTickCount64() ^ 0xDEAD);
+    for (int i = 0; i < 4; i++) buf[i] = hex[rand() % 16];
+    buf[4] = 0;
+    return buf;
+}
+
 static bool WriteStorageSerialToEnum(const std::wstring& enumKey, const std::wstring& serial) {
     HKEY hk;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, enumKey.c_str(), 0, KEY_SET_VALUE, &hk) != ERROR_SUCCESS)
@@ -158,6 +184,29 @@ bool SpoofStorageSerials(bool dryRun) {
             if (!ok) allOk = false;
         }
 
+        // Patch Model + FriendlyName
+        std::wstring fakeModel = GetFakeModel();
+        if (!dev.enumKey.empty()) {
+            HKEY hKey = NULL;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, dev.enumKey.c_str(), 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+                RegSetValueExW(hKey, L"Model", 0, REG_SZ,
+                    (BYTE*)fakeModel.c_str(), (DWORD)(fakeModel.size()+1)*2);
+                RegSetValueExW(hKey, L"FriendlyName", 0, REG_SZ,
+                    (BYTE*)fakeModel.c_str(), (DWORD)(fakeModel.size()+1)*2);
+                RegCloseKey(hKey);
+            }
+
+            // Patch FirmwareRevision in Device Parameters subkey
+            HKEY hParams = NULL;
+            std::wstring paramsPath = dev.enumKey + L"\\Device Parameters";
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, paramsPath.c_str(), 0, KEY_SET_VALUE, &hParams) == ERROR_SUCCESS) {
+                std::wstring fw = GetFakeFirmware();
+                RegSetValueExW(hParams, L"FirmwareRevision", 0, REG_SZ,
+                    (BYTE*)fw.c_str(), (DWORD)(fw.size()+1)*2);
+                RegCloseKey(hParams);
+            }
+        }
+
         // Save backup
         HKEY backupRoot;
         if (RegCreateKeyExW(HKEY_LOCAL_MACHINE,
@@ -166,6 +215,9 @@ bool SpoofStorageSerials(bool dryRun) {
             RegSetValueExW(backupRoot, L"OriginalSerial", 0, REG_SZ,
                 (BYTE*)dev.serial.c_str(),
                 (DWORD)(dev.serial.size() + 1) * 2);
+            RegSetValueExW(backupRoot, L"FakeModel", 0, REG_SZ,
+                (BYTE*)fakeModel.c_str(),
+                (DWORD)(fakeModel.size() + 1) * 2);
             RegCloseKey(backupRoot);
         }
     }

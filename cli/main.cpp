@@ -44,6 +44,7 @@ int wmain(int argc, wchar_t* argv[]) {
     bool doAll     = HasArg(argc, argv, L"--all");
     bool doStorage = doAll || HasArg(argc, argv, L"--storage");
     bool doVolume    = doAll || HasArg(argc, argv, L"--volume");
+    bool doVolSerial = doAll || HasArg(argc, argv, L"--volserial");
     bool doBootGuids = doAll || HasArg(argc, argv, L"--bootguids");
     bool doMft       = doAll || HasArg(argc, argv, L"--mft");
     bool doTraces    = doAll || HasArg(argc, argv, L"--traces");
@@ -55,10 +56,10 @@ int wmain(int argc, wchar_t* argv[]) {
     bool dryRun    = HasArg(argc, argv, L"--dry-run");
     const wchar_t* backupArg = GetArg(argc, argv, L"--backup");
 
-    if (!doAll && !doStorage && !doVolume && !doBootGuids && !doMft && !doTraces && !doIpv6 && !doReg && !doMac && !doRestore && !backupArg) {
+    if (!doAll && !doStorage && !doVolume && !doVolSerial && !doBootGuids && !doMft && !doTraces && !doIpv6 && !doReg && !doMac && !doRestore && !backupArg) {
         wprintf(
             L"Usage: spoofer.exe [--all] [--registry] [--mac] [--storage] [--volume]\n"
-            L"                   [--bootguids] [--mft] [--traces] [--ipv6]\n"
+            L"                   [--volserial] [--bootguids] [--mft] [--traces] [--ipv6]\n"
             L"                   [--backup <path>] [--restore] [--no-core] [--dry-run]\n");
         return 0;
     }
@@ -99,9 +100,9 @@ int wmain(int argc, wchar_t* argv[]) {
 
     PrintSeparator();
 
-    // step counter for --all progress bar (registry, mac, storage, volume, bootguids, mft, traces, ipv6 [+ core])
+    // step counter for --all progress bar (registry, mac, storage, volume, volserial, bootguids, mft, traces, ipv6 [+ core])
     int step  = 0;
-    int total = doAll ? (8 + ((!noCore && !dryRun) ? 1 : 0)) : 0;
+    int total = doAll ? (9 + ((!noCore && !dryRun) ? 1 : 0)) : 0;
 
     // --all ordering: registry -> mac -> storage -> volume -> bootguids -> mft -> ipv6
     if (doReg) {
@@ -151,6 +152,17 @@ int wmain(int argc, wchar_t* argv[]) {
         } else {
             if (doAll) ClearProgress();
             PrintFail(L"Volume GUID spoof failed");
+        }
+    }
+
+    if (doVolSerial) {
+        if (doAll) PrintProgress(L"Spoofing volume serial numbers...", ++step, total);
+        if (SpoofVolumeSerialNumbers(dryRun)) {
+            if (doAll) ClearProgress();
+            PrintOk(dryRun ? L"Volume serials [dry-run ok]" : L"Volume serial numbers spoofed");
+        } else {
+            if (doAll) ClearProgress();
+            PrintFail(L"Volume serial spoof failed");
         }
     }
 

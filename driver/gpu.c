@@ -31,6 +31,46 @@ GpuSetDriverObject(PDRIVER_OBJECT DriverObject)
 }
 
 /* -----------------------------------------------------------------------
+ * Scan buffer for a known GPU vendor prefix and replace with generic name.
+ * shortcut: matches only at WCHAR-aligned positions; misses unaligned embeds.
+ * --------------------------------------------------------------------- */
+static VOID
+PatchGpuDescription(PVOID buffer, ULONG length)
+{
+    static const WCHAR *vendors[] = { L"NVIDIA", L"AMD", L"Radeon", L"GeForce", L"Intel" };
+    static const ULONG  vendorLens[] = { 6, 3, 6, 7, 5 };
+    static const WCHAR  fake[] = L"Display Adapter";
+    static const ULONG  fakeLen = 15; /* wcslen(fake) */
+
+    PWCHAR scan = (PWCHAR)buffer;
+    ULONG  wcharCount = length / sizeof(WCHAR);
+
+    for (ULONG i = 0; i + 64 < wcharCount; i++) {
+        for (int v = 0; v < 5; v++) {
+            ULONG vlen = vendorLens[v];
+            if (wcharCount - i < vlen) continue;
+            /* case-insensitive prefix match (ASCII range only) */
+            BOOLEAN match = TRUE;
+            for (ULONG k = 0; k < vlen && match; k++) {
+                WCHAR a = scan[i + k], b = vendors[v][k];
+                if (a >= L'a' && a <= L'z') a -= 32;
+                if (b >= L'a' && b <= L'z') b -= 32;
+                if (a != b) match = FALSE;
+            }
+            if (!match) continue;
+            /* measure existing string length */
+            ULONG existing = 0;
+            while (i + existing < wcharCount && scan[i + existing]) existing++;
+            ULONG copyLen = fakeLen < existing ? fakeLen : existing;
+            RtlCopyMemory(scan + i, fake, copyLen * sizeof(WCHAR));
+            if (copyLen < existing)
+                RtlZeroMemory(scan + i + copyLen, (existing - copyLen) * sizeof(WCHAR));
+            return;
+        }
+    }
+}
+
+/* -----------------------------------------------------------------------
  * IRP completion routine — patch the response buffer before returning
  * to the caller.
  * --------------------------------------------------------------------- */
@@ -44,8 +84,10 @@ GpuIoCompleteRoutine(PDEVICE_OBJECT DeviceObject, PIRP Irp, PVOID Context)
         Irp->IoStatus.Information >= VIDEO_GPU_UUID_OFFSET + 16)
     {
         PUCHAR buf = (PUCHAR)Irp->AssociatedIrp.SystemBuffer;
-        if (buf)
+        if (buf) {
             RtlCopyMemory(buf + VIDEO_GPU_UUID_OFFSET, &g_Seeds.GpuUUID, 16);
+            PatchGpuDescription(buf, (ULONG)Irp->IoStatus.Information);
+        }
     }
 
     /* If pending was returned, mark it so the caller waits correctly */

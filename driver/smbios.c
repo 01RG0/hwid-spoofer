@@ -143,6 +143,8 @@ VOID PatchSmbiosBuffer(PVOID Buffer, ULONG BufferLen)
     SeedToAnsi(g_Seeds.BoardSerial,   boardSerial,   sizeof(boardSerial));
     SeedToAnsi(g_Seeds.BiosSerial,    biosSerial,    sizeof(biosSerial));
     SeedToAnsi(g_Seeds.ChassisSerial, chassisSerial, sizeof(chassisSerial));
+    CHAR skuBuf[11];
+    SeedToAnsi(g_Seeds.BoardSerial, skuBuf, sizeof(skuBuf));  /* truncated to 10 chars */
 
     UCHAR uuid[16] = {0};
     ParseUuid(g_Seeds.SystemUUID, uuid);
@@ -163,9 +165,11 @@ VOID PatchSmbiosBuffer(PVOID Buffer, ULONG BufferLen)
             if (fixedLen > 8) SmbiosReplaceString(strings, end, cur[8], "01/01/2024");
             break;
 
-        case 1: /* System Information: Serial@7, UUID@8..23 */
-            if (fixedLen > 7) SmbiosReplaceString(strings, end, cur[7], boardSerial);
-            if (fixedLen >= 24) RtlCopyMemory(cur + 8, uuid, 16);
+        case 1: /* System Information: Serial@7, UUID@8..23, SKU@0x19, Family@0x1A */
+            if (fixedLen > 7)    SmbiosReplaceString(strings, end, cur[7],    boardSerial);
+            if (fixedLen >= 24)  RtlCopyMemory(cur + 8, uuid, 16);
+            if (fixedLen > 0x19) SmbiosReplaceString(strings, end, cur[0x19], skuBuf);
+            if (fixedLen > 0x1A) SmbiosReplaceString(strings, end, cur[0x1A], "To be filled by O.E.M.");
             break;
 
         case 2: /* Baseboard: Serial@7 */
@@ -174,6 +178,15 @@ VOID PatchSmbiosBuffer(PVOID Buffer, ULONG BufferLen)
 
         case 3: /* Chassis: Serial@7 */
             if (fixedLen > 7) SmbiosReplaceString(strings, end, cur[7], chassisSerial);
+            break;
+
+        case 16: /* Physical Memory Array: MaxCapacity@7, NumMemoryDevices@0x0D */
+            if (fixedLen < 15) break;
+            {
+                static const ULONG plausible[] = {8388608, 16777216, 33554432, 67108864};
+                *(PULONG)(cur + 7)    = plausible[g_Seeds.PcieSubsysBase % 4];
+                *(PUSHORT)(cur + 0x0D) = (USHORT)((g_Seeds.CpuStepping % 3) + 1); /* 1-3 slots */
+            }
             break;
         }
 

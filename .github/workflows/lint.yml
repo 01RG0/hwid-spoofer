@@ -13,13 +13,6 @@ jobs:
         uses: DavidAnson/markdownlint-cli2-action@v16
         with:
           globs: '**/*.md'
-          config: |
-            {
-              "default": true,
-              "MD013": false,
-              "MD033": false,
-              "MD041": false
-            }
 
   ps-encoding:
     name: PS File Encoding Check (no UTF-8 BOM issues)

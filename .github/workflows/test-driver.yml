@@ -19,11 +19,15 @@ jobs:
       - name: Syntax-check driver sources (clang -fsyntax-only)
         shell: pwsh
         run: |
-          # Use clang to check syntax — not full WDK build, but catches most errors
+          # Use clang to check syntax -- not full WDK build, but catches most errors
           $clang = "C:\Program Files\LLVM\bin\clang.exe"
+          # Detect installed SDK version dynamically
+          $sdkRoot = "C:\Program Files (x86)\Windows Kits\10\Include"
+          $sdkVer = Get-ChildItem $sdkRoot -Directory | Where-Object { $_.Name -match '^\d+\.' } | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+          Write-Host "Using SDK version: $sdkVer"
           $includes = @(
-            "-IC:\Program Files (x86)\Windows Kits\10\Include\10.0.22621.0\km",
-            "-IC:\Program Files (x86)\Windows Kits\10\Include\10.0.22621.0\shared"
+            "-I$sdkRoot\$sdkVer\km",
+            "-I$sdkRoot\$sdkVer\shared"
           )
           $defines = @("-D_AMD64_", "-D__x86_64__", "-DNTDDI_VERSION=0x0A000007", "-D_WIN64", "-DWINVER=0x0A00")
           $flags = @("-fsyntax-only", "-Wno-microsoft-anon-tag", "-Wno-unknown-pragmas", "-fms-extensions", "-fms-compatibility")
