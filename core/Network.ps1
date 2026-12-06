@@ -93,3 +93,17 @@ function Clear-ArpCache {
 
     Write-Host "[+] ARP cache flushed." -ForegroundColor Green
 }
+
+function Clear-NetworkNeighborCache {
+    [CmdletBinding()]
+    param()
+
+    Write-Host "[*] Clearing network neighbor caches..." -ForegroundColor Cyan
+
+    & netsh interface ip delete arpcache         2>$null | Out-Null
+    & netsh interface ipv6 delete neighbors      2>$null | Out-Null
+    Clear-DnsClientCache                         -ErrorAction SilentlyContinue
+    & nbtstat -R                                 2>$null | Out-Null
+
+    Write-Host "[+] Neighbor caches cleared." -ForegroundColor Green
+}

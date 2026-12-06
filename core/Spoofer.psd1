@@ -16,7 +16,21 @@
         'Clear-EventLogs',
         'Clear-ExecutionHistory',
         'Clear-DeviceEnum',
-        'Clear-AccountTokens'
+        'Clear-AccountTokens',
+        'Export-IdentitySnapshot',
+        'Import-IdentitySnapshot',
+        'Start-SpoofSession',
+        'Stop-SpoofSession',
+        'Get-SpoofSessionStatus',
+        'Set-RouterMacSpoof',
+        'Set-UPnPIdentity',
+        'Set-NetworkNeighborSpoof',
+        'Clear-NetworkNeighborCache',
+        'Find-HwidFiles',
+        'Clear-HwidFiles',
+        'Get-ShadowCopyInfo',
+        'Remove-AllShadowCopies',
+        'Enable-ShadowCopies'
     )
 
     CmdletsToExport   = @()

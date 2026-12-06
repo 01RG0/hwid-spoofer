@@ -42,6 +42,10 @@ set(DRIVER_SOURCES
     bluetooth.c
     audio.c
     tpm.c
+    mountmgr.c
+    nic.c
+    raidunit.c
+    usbcache.c
     spoofer.rc
 )
 

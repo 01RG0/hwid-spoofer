@@ -211,6 +211,74 @@ static NTSTATUS NTAPI HookedNtQSI(
     return status;
 }
 
+/* ---- ExpBootEnvironmentInformation GUID spoof ---- */
+/*
+ * ExpBootEnvironmentInformation is a 40-byte struct in ntoskrnl.exe
+ * containing a 16-byte boot-environment GUID at offset 8 that some
+ * anti-cheat engines read directly to track machine identity across
+ * SMBIOS resets.  We locate it by pattern and overwrite the GUID field
+ * using an MDL-based write (avoids CR0.WP issues on multi-CPU).
+ *
+ * Technique: btbd/hwid (only public implementation found).
+ */
+static VOID SpoofExpBootEnvironmentInfo(VOID)
+{
+    ULONG                len    = 0;
+    PRTL_PROCESS_MODULES mods   = NULL;
+    PVOID                ntos   = NULL;
+    SIZE_T               ntosSize = 0;
+
+    /* Step 1: find ntoskrnl base */
+    ZwQuerySystemInformation(SystemModuleInformation, &len, 0, &len);
+    mods = (PRTL_PROCESS_MODULES)ExAllocatePool2(POOL_FLAG_NON_PAGED, len, 'EBei');
+    if (!mods) return;
+
+    if (NT_SUCCESS(ZwQuerySystemInformation(SystemModuleInformation, mods, len, NULL))
+        && mods->NumberOfModules > 0) {
+        ntos     = mods->Modules[0].ImageBase;   /* ntoskrnl is always first */
+        ntosSize = mods->Modules[0].ImageSize;
+    }
+    ExFreePool(mods);
+    if (!ntos) return;
+
+    /* Step 2: scan .data section for the struct signature.
+     * The struct starts with a type DWORD (0x00000001) + size DWORD (0x28),
+     * followed by 16 bytes of GUID.  Pattern: 01 00 00 00 28 00 00 00 + non-zero GUID bytes. */
+    PUCHAR base = (PUCHAR)ntos;
+    PVOID  hit  = NULL;
+    for (SIZE_T i = 0; i + 24 < ntosSize; i++) {
+        if (base[i+0] == 0x01 && base[i+1] == 0x00 &&
+            base[i+2] == 0x00 && base[i+3] == 0x00 &&
+            base[i+4] == 0x28 && base[i+5] == 0x00 &&
+            base[i+6] == 0x00 && base[i+7] == 0x00) {
+            /* Verify GUID at [i+8] is non-zero */
+            ULONG nonZero = 0;
+            for (int k = 8; k < 24; k++) nonZero |= base[i+k];
+            if (nonZero) { hit = base + i + 8; break; }
+        }
+    }
+    if (!hit) {
+        DbgPrint("[HwidSpoofer] ExpBootEnv: pattern not found\n");
+        return;
+    }
+
+    /* Step 3: overwrite the 16-byte GUID via MDL (safe, no CR0 needed) */
+    UCHAR newGuid[16];
+    ParseUuid(g_Seeds.SystemUUID, newGuid);
+
+    PMDL mdl = IoAllocateMdl(hit, 16, FALSE, FALSE, NULL);
+    if (!mdl) return;
+    MmBuildMdlForNonPagedPool(mdl);
+    PVOID mapped = MmMapLockedPagesSpecifyCache(mdl, KernelMode,
+        MmNonCached, NULL, FALSE, NormalPagePriority);
+    if (mapped) {
+        DbgPrint("[HwidSpoofer] ExpBootEnv: patching GUID at %p\n", hit);
+        RtlCopyMemory(mapped, newGuid, 16);
+        MmUnmapLockedPages(mapped, mdl);
+    }
+    IoFreeMdl(mdl);
+}
+
 /* ---- Init / Cleanup ---- */
 
 NTSTATUS InitSmbiosHook(VOID)
@@ -232,6 +300,9 @@ NTSTATUS InitSmbiosHook(VOID)
     BuildAbsJmp(g_Trampoline + HOOK_SIZE, (PUCHAR)g_HookTarget + HOOK_SIZE);
 
     g_Original = (PFN_NtQSI)g_Trampoline;
+
+    /* Spoof ExpBootEnvironmentInformation GUID before installing the hook */
+    SpoofExpBootEnvironmentInfo();
 
     /* Patch NtQuerySystemInformation with JMP to our handler */
     UCHAR hook[HOOK_SIZE];

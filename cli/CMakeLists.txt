@@ -17,8 +17,10 @@ add_executable(spoofer
     storage.cpp
     volume.cpp
     mft.cpp
+    bootguid.cpp
     ipv6.cpp
     process.cpp
+    backup.cpp
 )
 
 target_link_libraries(spoofer PRIVATE

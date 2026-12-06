@@ -10,6 +10,7 @@ add_executable(loader
     testsign.cpp
     seeds.cpp
     byovd.cpp
+    session.cpp
 )
 
 target_compile_definitions(loader PRIVATE

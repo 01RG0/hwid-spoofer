@@ -90,8 +90,37 @@ static VOID PatchAcpiBuffer(PSYSTEM_FIRMWARE_TABLE_INFORMATION Info)
                              ? h->Length : Info->TableBufferLength;
             RecalcChecksum((PUCHAR)h, patchLen);
         }
+
+    } else if (tid == 'WPBT') {
+        /* Windows Platform Binary Table — OEM identifier fields */
+        PatchOemFields(h, Info->TableBufferLength);
+
+    } else if (tid == 'MSDM') {
+        /* Microsoft Data Management table — contains OEM Windows product key.
+           Bytes 36-71 (after the standard ACPI header): write a fake key string
+           in XXXXX-XXXXX-XXXXX-XXXXX-XXXXX format followed by zero padding. */
+        if (Info->TableBufferLength > 72) {
+            PUCHAR area = (PUCHAR)h + ACPI_HEADER_SIZE; /* byte 36 */
+            ULONG  s    = g_Seeds.PcieSubsysBase ^ g_Seeds.CpuStepping;
+            for (ULONG i = 0; i < 29; i++) {
+                if (i == 5 || i == 11 || i == 17 || i == 23) {
+                    area[i] = '-';
+                } else {
+                    s = s * 1664525u + 1013904223u;
+                    area[i] = (UCHAR)kMsdmAlpha[s % 25];
+                }
+            }
+            area[29] = '\0';
+            for (ULONG i = 30; i < 36; i++) area[i] = 0; /* pad to byte 71 */
+            ULONG patchLen = h->Length < Info->TableBufferLength
+                             ? h->Length : Info->TableBufferLength;
+            RecalcChecksum((PUCHAR)h, patchLen);
+        }
     }
 }
+
+/* ---- ACPI MSDM product-key alphabet (excludes 0,1,O,I per MS key rules) ---- */
+static const CHAR kMsdmAlpha[] = "BCDFGHJKMNPQRTVWXY2346789"; /* 25 chars */
 
 /* ---- UEFI NVRAM fingerprint variables ---- */
 
@@ -103,6 +132,27 @@ typedef NTSTATUS (*PFN_ExSetFEV)(
     ULONG           Attributes);
 
 #define EFI_VAR_NV_BS_RT  7u   /* NonVolatile | BootService | RuntimeAccess */
+
+/* LCG seed helpers — not cryptographic, driven by g_Seeds */
+static VOID SeedBytes(PUCHAR out, ULONG len, ULONG mix)
+{
+    ULONG s = g_Seeds.PcieSubsysBase ^ g_Seeds.CpuStepping ^ mix;
+    for (ULONG i = 0; i < len; i++) {
+        s = s * 1664525u + 1013904223u;
+        out[i] = (UCHAR)(s >> 16);
+    }
+}
+
+static VOID SeedAscii(PCHAR out, ULONG totalLen, ULONG mix)
+{
+    static const CHAR kA[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    ULONG s = g_Seeds.PcieSubsysBase ^ g_Seeds.CpuStepping ^ mix;
+    for (ULONG i = 0; i < totalLen - 1; i++) {
+        s = s * 1664525u + 1013904223u;
+        out[i] = kA[s % 36];
+    }
+    out[totalLen - 1] = '\0';
+}
 
 static VOID WriteNvramVars(VOID)
 {
@@ -150,12 +200,98 @@ static VOID WriteNvramVars(VOID)
     fn(&varCurrentMcs, &winGuid, hexVal, sizeof(hexVal), EFI_VAR_NV_BS_RT);
 }
 
+/* ---- Extended EFI UUID / identity variable spoofing ---- */
+
+static VOID SpoofEfiUuids(VOID)
+{
+    UNICODE_STRING fnName = RTL_CONSTANT_STRING(L"ExSetFirmwareEnvironmentVariable");
+    PFN_ExSetFEV fn = (PFN_ExSetFEV)MmGetSystemRoutineAddress(&fnName);
+    if (!fn) return;
+
+    /* {8BE4DF61-93CA-11D2-AA0D-00E098032B8C} EFI Global Variable namespace */
+    GUID efiGlobal = {
+        0x8BE4DF61, 0x93CA, 0x11D2,
+        {0xAA, 0x0D, 0x00, 0xE0, 0x98, 0x03, 0x2B, 0x8C}
+    };
+    /* {77FA9ABD-0359-4D32-BD60-28F4E78F784B} Windows namespace */
+    GUID winGuid = {
+        0x77FA9ABD, 0x0359, 0x4D32,
+        {0xBD, 0x60, 0x28, 0xF4, 0xE7, 0x8F, 0x78, 0x4B}
+    };
+    /* OEM board serial GUID (common across many OEM UEFI implementations) */
+    GUID oemGuid = {
+        0xEC87D643, 0xEBBC, 0x48CE,
+        {0x96, 0x37, 0x2D, 0xC1, 0x4E, 0x3A, 0x87, 0x49}
+    };
+
+    UCHAR rand16[16];
+    CHAR  randStr[17]; /* 16 chars + null */
+
+/* Write one NVRAM variable; swallow any fault the firmware throws */
+#define EFI_WRITE(guid, wname, val, sz) do {                                    \
+    UNICODE_STRING _n = RTL_CONSTANT_STRING(wname);                             \
+    __try { fn(&_n, (guid), (PVOID)(val), (sz), EFI_VAR_NV_BS_RT);             \
+            DbgPrint("hwid-spoofer: wrote EFI " wname "\n"); }                  \
+    __except(EXCEPTION_EXECUTE_HANDLER) {}                                      \
+} while(0)
+
+    /* SmbiosEntryPoint: randomize last 8 bytes of the entry-point record */
+    SeedBytes(rand16, 8, 0x1001u);
+    EFI_WRITE(&efiGlobal, L"SmbiosEntryPoint", rand16, 8);
+
+    /* SmbiosTable: randomize OEM fields (16 bytes) */
+    SeedBytes(rand16, 16, 0x1002u);
+    EFI_WRITE(&efiGlobal, L"SmbiosTable", rand16, 16);
+
+    /* HardwareIdentifier / MachineIdentifier: random 16 bytes each */
+    SeedBytes(rand16, 16, 0x2001u);
+    EFI_WRITE(&winGuid, L"HardwareIdentifier", rand16, 16);
+    SeedBytes(rand16, 16, 0x2002u);
+    EFI_WRITE(&winGuid, L"MachineIdentifier", rand16, 16);
+
+    /* OsIndicationsSupported: keep low ULONG (all standard OS indication bits),
+       randomize upper 4 bytes so the 64-bit fingerprint changes */
+    UCHAR osIndic[8];
+    *((ULONG *)osIndic) = 0x0000001Fu; /* bits 0-4: standard supported indications */
+    SeedBytes(osIndic + 4, 4, 0x2003u);
+    EFI_WRITE(&efiGlobal, L"OsIndicationsSupported", osIndic, 8);
+
+    /* OEM board / chassis / asset identity variables — try all, firmware silently
+       ignores writes to absent variables on most implementations */
+    SeedAscii(randStr, sizeof(randStr), 0x3001u);
+    EFI_WRITE(&oemGuid, L"BoardSerial",   randStr, sizeof(randStr));
+    SeedAscii(randStr, sizeof(randStr), 0x3002u);
+    EFI_WRITE(&oemGuid, L"SystemSerial",  randStr, sizeof(randStr));
+    SeedAscii(randStr, sizeof(randStr), 0x3003u);
+    EFI_WRITE(&oemGuid, L"ChassisSerial", randStr, sizeof(randStr));
+    SeedAscii(randStr, sizeof(randStr), 0x3004u);
+    EFI_WRITE(&oemGuid, L"AssetTag",      randStr, sizeof(randStr));
+
+    /* UUID: random 16-byte GUID */
+    SeedBytes(rand16, 16, 0x3005u);
+    EFI_WRITE(&oemGuid, L"UUID", rand16, 16);
+
+    /* AuditMode: toggle 0→1→0 to change the secure boot audit log hash */
+    {
+        UNICODE_STRING auditName = RTL_CONSTANT_STRING(L"AuditMode");
+        UCHAR b = 1;
+        __try { fn(&auditName, &efiGlobal, &b, 1, EFI_VAR_NV_BS_RT); }
+        __except(EXCEPTION_EXECUTE_HANDLER) {}
+        b = 0;
+        __try { fn(&auditName, &efiGlobal, &b, 1, EFI_VAR_NV_BS_RT); }
+        __except(EXCEPTION_EXECUTE_HANDLER) {}
+    }
+
+#undef EFI_WRITE
+}
+
 /* ---- Init / Cleanup ---- */
 
 NTSTATUS InitAcpiHook(VOID)
 {
     RegisterFirmwareTableHook(PatchAcpiBuffer);
     WriteNvramVars();
+    SpoofEfiUuids();
     return STATUS_SUCCESS;
 }
 

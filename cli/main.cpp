@@ -9,8 +9,10 @@
 #include "storage.h"
 #include "volume.h"
 #include "mft.h"
+#include "bootguid.h"
 #include "ipv6.h"
 #include "process.h"
+#include "backup.h"
 
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -39,6 +41,12 @@ static bool HasArg(int argc, wchar_t* argv[], const wchar_t* flag) {
     return false;
 }
 
+static const wchar_t* GetArg(int argc, wchar_t* argv[], const wchar_t* flag) {
+    for (int i = 1; i < argc - 1; i++)
+        if (wcscmp(argv[i], flag) == 0) return argv[i + 1];
+    return nullptr;
+}
+
 int wmain(int argc, wchar_t* argv[]) {
     // Elevation check
     if (!IsUserAnAdmin()) {
@@ -48,33 +56,59 @@ int wmain(int argc, wchar_t* argv[]) {
 
     bool doAll     = HasArg(argc, argv, L"--all");
     bool doStorage = doAll || HasArg(argc, argv, L"--storage");
-    bool doVolume  = doAll || HasArg(argc, argv, L"--volume");
-    bool doMft     = doAll || HasArg(argc, argv, L"--mft");
+    bool doVolume    = doAll || HasArg(argc, argv, L"--volume");
+    bool doBootGuids = doAll || HasArg(argc, argv, L"--bootguids");
+    bool doMft       = doAll || HasArg(argc, argv, L"--mft");
     bool doIpv6    = doAll || HasArg(argc, argv, L"--ipv6");
     bool doReg     = doAll || HasArg(argc, argv, L"--registry");
     bool doMac     = doAll || HasArg(argc, argv, L"--mac");
     bool doRestore = HasArg(argc, argv, L"--restore");
     bool noCore    = HasArg(argc, argv, L"--no-core");
     bool dryRun    = HasArg(argc, argv, L"--dry-run");
+    const wchar_t* backupArg = GetArg(argc, argv, L"--backup");
 
-    if (!doAll && !doStorage && !doVolume && !doMft && !doIpv6 && !doReg && !doMac && !doRestore) {
+    if (!doAll && !doStorage && !doVolume && !doBootGuids && !doMft && !doIpv6 && !doReg && !doMac && !doRestore && !backupArg) {
         wprintf(
             L"Usage: spoofer.exe [--all] [--registry] [--mac] [--storage] [--volume]\n"
-            L"                   [--mft] [--ipv6] [--restore] [--no-core] [--dry-run]\n");
+            L"                   [--bootguids] [--mft] [--ipv6] [--backup <path>] [--restore]\n"
+            L"                   [--no-core] [--dry-run]\n");
         return 0;
     }
 
     if (dryRun) SKIP(L"Dry-run mode: no changes will be written");
 
-    if (doRestore) {
-        if (RestoreStorageSerials())
-            OK(L"Storage serials restored from backup");
+    // --backup <path>: save snapshot now (before any spoofing)
+    if (backupArg) {
+        if (SaveBackup(backupArg))
+            OK(L"Identity snapshot saved");
         else
-            FAIL(L"Storage serial restore failed (no backup?)");
+            FAIL(L"Snapshot save failed");
+        if (!doAll) return 0;
+    }
+
+    if (doRestore) {
+        std::wstring bp = GetDefaultBackupPath();
+        if (RestoreBackup(bp))
+            OK(L"Identity restored from backup");
+        else
+            FAIL(L"Restore failed (no backup at default path?)");
         return 0;
     }
 
-    // --all ordering: registry -> mac -> storage -> volume -> mft -> ipv6
+    // --all: auto-save to default path before spoofing if no backup exists yet
+    if (doAll && !dryRun && !backupArg) {
+        std::wstring bp = GetDefaultBackupPath();
+        if (GetFileAttributesW(bp.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            if (SaveBackup(bp))
+                OK(L"Auto-saved identity backup");
+            else
+                FAIL(L"Auto-backup failed (continuing)");
+        } else {
+            SKIP(L"Backup already exists, skipping auto-save");
+        }
+    }
+
+    // --all ordering: registry -> mac -> storage -> volume -> bootguids -> mft -> ipv6
     if (doReg) {
         if (!dryRun && RandomizeRegistryIdentity())
             OK(L"Registry identities randomized");
@@ -107,6 +141,13 @@ int wmain(int argc, wchar_t* argv[]) {
             FAIL(L"Volume GUID spoof failed");
     }
 
+    if (doBootGuids) {
+        if (SpoofBootGuids(dryRun))
+            OK(dryRun ? L"BCD GUIDs [dry-run ok]" : L"BCD entry descriptions normalized");
+        else
+            FAIL(L"BCD GUID spoof failed");
+    }
+
     if (doMft) {
         wchar_t sysDrive[16];
         DWORD driveLen = GetEnvironmentVariableW(L"SystemDrive", sysDrive, 16);
@@ -117,6 +158,8 @@ int wmain(int argc, wchar_t* argv[]) {
             OK(dryRun ? L"MFT metadata [dry-run ok]" : L"NTFS MFT metadata patched");
         else
             FAIL(L"MFT metadata patch failed");
+
+        NormalizeSuspiciousFileTimes(dryRun);
     }
 
     if (doIpv6) {

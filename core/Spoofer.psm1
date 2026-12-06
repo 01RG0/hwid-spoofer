@@ -16,6 +16,11 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 . "$PSScriptRoot\Amcache.ps1"
 . "$PSScriptRoot\Enum.ps1"
 . "$PSScriptRoot\Accounts.ps1"
+. "$PSScriptRoot\Backup.ps1"
+. "$PSScriptRoot\Session.ps1"
+. "$PSScriptRoot\HwidScan.ps1"
+. "$PSScriptRoot\ShadowCopies.ps1"
+. "$PSScriptRoot\UPnP.ps1"
 
 function Invoke-FullSpoof {
     [CmdletBinding()]
@@ -36,7 +41,10 @@ function Invoke-FullSpoof {
         @{ Name = 'Event Logs';           Fn = { Clear-EventLogs       } },
         @{ Name = 'Execution History';    Fn = { Clear-ExecutionHistory} },
         @{ Name = 'Device Enum';          Fn = { Clear-DeviceEnum      } },
-        @{ Name = 'Account Tokens';       Fn = { Clear-AccountTokens   } }
+        @{ Name = 'Account Tokens';       Fn = { Clear-AccountTokens   } },
+        @{ Name = 'HWID File Scan';       Fn = { Clear-HwidFiles       } },
+        @{ Name = 'Shadow Copies';        Fn = { Remove-AllShadowCopies} },
+        @{ Name = 'Router MAC + UPnP Identity'; Fn = { Set-NetworkNeighborSpoof } }
     )
 
     $ok   = 0
@@ -71,5 +79,19 @@ Export-ModuleMember -Function @(
     'Clear-EventLogs',
     'Clear-ExecutionHistory',
     'Clear-DeviceEnum',
-    'Clear-AccountTokens'
+    'Clear-AccountTokens',
+    'Export-IdentitySnapshot',
+    'Import-IdentitySnapshot',
+    'Start-SpoofSession',
+    'Stop-SpoofSession',
+    'Get-SpoofSessionStatus',
+    'Set-RouterMacSpoof',
+    'Set-UPnPIdentity',
+    'Set-NetworkNeighborSpoof',
+    'Clear-NetworkNeighborCache',
+    'Find-HwidFiles',
+    'Clear-HwidFiles',
+    'Get-ShadowCopyInfo',
+    'Remove-AllShadowCopies',
+    'Enable-ShadowCopies'
 )

@@ -30,7 +30,8 @@ static const DEVPROPKEY DEVPKEY_Bluetooth_DeviceAddress_Local = {
       { 0x9d, 0xb2, 0x27, 0xb6, 0x8a, 0xa5, 0xa2, 0xeb } }, 1
 };
 
-static PVOID g_BtNotifyHandle = NULL;
+static PVOID       g_BtNotifyHandle = NULL;
+static KSPIN_LOCK  g_BtSpinLock;
 
 static const WCHAR kHex[] = L"0123456789ABCDEF";
 
@@ -73,7 +74,12 @@ PatchBtAdapter(PDEVICE_OBJECT devObj)
 
     /* --- MAC address: write 6 seed bytes with locally-administered bit set --- */
     UCHAR mac[6];
+    /* spinlock guards the g_Seeds read only; IoSetDevicePropertyData requires
+     * PASSIVE_LEVEL so it runs after the lock is released */
+    KIRQL irql;
+    KeAcquireSpinLock(&g_BtSpinLock, &irql);
     RtlCopyMemory(mac, g_Seeds.BluetoothAddr, 6);
+    KeReleaseSpinLock(&g_BtSpinLock, irql);
     mac[0] |= 0x02;   /* locally-administered bit */
     mac[0] &= ~0x01;  /* unicast */
 
@@ -142,6 +148,7 @@ BtAdapterArrival(PVOID NotificationStructure, PVOID Context)
 NTSTATUS
 InitBtHook(VOID)
 {
+    KeInitializeSpinLock(&g_BtSpinLock);
     return IoRegisterPlugPlayNotification(
         EventCategoryDeviceInterfaceChange,
         PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES,

@@ -33,6 +33,9 @@ SpooferUnload(
     PAGED_CODE();
 
     /* tear down hooks in reverse init order */
+    CleanupRaidUnitHook();
+    CleanupNicHook();
+    CleanupMountMgrHook();
     CleanupTpmHook();
     CleanupAudioHook();
     CleanupBtHook();
@@ -123,6 +126,9 @@ DriverEntry(
     INIT_HOOK(InitBtHook);
     INIT_HOOK(InitAudioHook);
     INIT_HOOK(InitTpmHook);
+    INIT_HOOK(InitMountMgrHook);
+    INIT_HOOK(InitNicHook);
+    INIT_HOOK(InitRaidUnitHook);
 
 #undef INIT_HOOK
 

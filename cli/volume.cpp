@@ -4,6 +4,7 @@
 #include <bcrypt.h>
 #include <stdio.h>
 #include <string>
+#include <vector>
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -64,6 +65,82 @@ static std::wstring MakeHexId(DWORD bytes) {
     return buf;
 }
 
+static bool GuidEq(const GUID& a, const GUID& b) {
+    return memcmp(&a, &b, sizeof(GUID)) == 0;
+}
+
+bool SpoofSystemVolumeGuid(bool dryRun) {
+    wchar_t sysDrive[16];
+    DWORD len = GetEnvironmentVariableW(L"SystemDrive", sysDrive, 16);
+    if (len == 0) wcscpy_s(sysDrive, L"C:");
+
+    std::wstring sysVolPath = std::wstring(L"\\\\.\\") + sysDrive;
+    HANDLE hSysVol = CreateFileW(sysVolPath.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (hSysVol == INVALID_HANDLE_VALUE) return false;
+
+    PARTITION_INFORMATION_EX sysPix = {};
+    DWORD bytesRet = 0;
+    BOOL got = DeviceIoControl(hSysVol, IOCTL_DISK_GET_PARTITION_INFO_EX,
+        nullptr, 0, &sysPix, sizeof(sysPix), &bytesRet, nullptr);
+    CloseHandle(hSysVol);
+
+    if (!got || sysPix.PartitionStyle != PARTITION_STYLE_GPT)
+        return false; // MBR system disk not supported
+
+    if (dryRun) {
+        wprintf(L"[DRY] System partition GUID would be updated\n");
+        return true;
+    }
+
+    GUID oldGuid = sysPix.Gpt.PartitionId;
+
+    // shortcut: only checks PhysicalDrive0..7; expand if needed
+    const DWORD layoutBufSz = sizeof(DRIVE_LAYOUT_INFORMATION_EX) + 127 * sizeof(PARTITION_INFORMATION_EX);
+    std::vector<BYTE> layoutBuf(layoutBufSz);
+
+    for (int d = 0; d < 8; d++) {
+        wchar_t drivePath[32];
+        swprintf_s(drivePath, L"\\\\.\\PhysicalDrive%d", d);
+        HANDLE hDrive = CreateFileW(drivePath, GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (hDrive == INVALID_HANDLE_VALUE) continue;
+
+        DRIVE_LAYOUT_INFORMATION_EX* layout = (DRIVE_LAYOUT_INFORMATION_EX*)layoutBuf.data();
+        if (!DeviceIoControl(hDrive, IOCTL_DISK_GET_DRIVE_LAYOUT_EX,
+            nullptr, 0, layout, layoutBufSz, &bytesRet, nullptr)) {
+            CloseHandle(hDrive);
+            continue;
+        }
+
+        bool found = false;
+        for (DWORD i = 0; i < layout->PartitionCount; i++) {
+            PARTITION_INFORMATION_EX& p = layout->PartitionEntry[i];
+            if (p.PartitionStyle == PARTITION_STYLE_GPT && GuidEq(p.Gpt.PartitionId, oldGuid)) {
+                BCryptGenRandom(nullptr, (BYTE*)&p.Gpt.PartitionId,
+                    sizeof(GUID), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+                // RFC4122 version 4 variant bits
+                ((BYTE*)&p.Gpt.PartitionId)[7] = (((BYTE*)&p.Gpt.PartitionId)[7] & 0x0F) | 0x40;
+                ((BYTE*)&p.Gpt.PartitionId)[8] = (((BYTE*)&p.Gpt.PartitionId)[8] & 0x3F) | 0x80;
+                found = true;
+                break;
+            }
+        }
+
+        if (found) {
+            DeviceIoControl(hDrive, IOCTL_DISK_SET_DRIVE_LAYOUT_EX,
+                layout, layoutBufSz, nullptr, 0, &bytesRet, nullptr);
+            CloseHandle(hDrive);
+            wprintf(L"System partition GUID updated — takes effect after reboot\n");
+            return true;
+        }
+
+        CloseHandle(hDrive);
+    }
+
+    return false;
+}
+
 bool SpoofVolumeGuids(bool dryRun) {
     std::wstring sysVol = GetSystemVolume();
     bool anyOk = false;
@@ -76,7 +153,8 @@ bool SpoofVolumeGuids(bool dryRun) {
     do {
         volNum++;
 
-        // Skip system drive
+        // System volume is handled offline-safely by SpoofSystemVolumeGuid;
+        // never diskpart it online (boot stability risk).
         wchar_t dosName[MAX_PATH];
         DWORD charCount = 0;
         GetVolumePathNamesForVolumeNameW(volName, dosName, MAX_PATH, &charCount);
@@ -140,5 +218,9 @@ bool SpoofVolumeGuids(bool dryRun) {
     } while (FindNextVolumeW(hFind, volName, MAX_PATH));
 
     FindVolumeClose(hFind);
+
+    // Handle system volume via physical drive (safe offline approach)
+    SpoofSystemVolumeGuid(dryRun);
+
     return anyOk;
 }

@@ -6,6 +6,7 @@
 #include "scm.h"
 #include "testsign.h"
 #include "byovd.h"
+#include "session.h"
 
 static void Print(const char* color, const char* fmt, ...) {
     printf("%s", color);
@@ -27,7 +28,10 @@ static void Usage() {
            "  --disable-testsign     Disable Windows test signing (bcdedit)\n"
            "  --byovd --carrier <p>  BYOVD load with carrier at <p> and driver at --load\n"
            "  --dse-patch            (TODO: DSE disable stub)\n"
-           "  --status               Show driver status + seed hashes\n");
+           "  --status               Show driver status + seed hashes\n"
+           "  --session-start        Mark spoof session active in registry\n"
+           "  --session-stop         Mark spoof session inactive in registry\n"
+           "  --session-status       Print current session state\n");
 }
 
 static bool SeedsExist() {
@@ -56,6 +60,7 @@ int wmain(int argc, wchar_t* argv[]) {
     bool doLoad = false, doUnload = false, doReseed = false;
     bool doEnableTS = false, doDisableTS = false;
     bool doByovd = false, doDsePatch = false, doStatus = false;
+    bool doSessionStart = false, doSessionStop = false, doSessionStatus = false;
 
     for (int i = 1; i < argc; i++) {
         std::wstring a = argv[i];
@@ -68,7 +73,41 @@ int wmain(int argc, wchar_t* argv[]) {
         else if (a == L"--carrier"  && i+1<argc)         { carrierPath = argv[++i]; }
         else if (a == L"--dse-patch"       )             { doDsePatch = true; }
         else if (a == L"--status"          )             { doStatus = true; }
+        else if (a == L"--session-start"   )             { doSessionStart = true; }
+        else if (a == L"--session-stop"    )             { doSessionStop = true; }
+        else if (a == L"--session-status"  )             { doSessionStatus = true; }
         else { printf("[!] Unknown arg: %ws\n", a.c_str()); Usage(); return 1; }
+    }
+
+    if (doSessionStart) {
+        if (WriteSessionState(true))
+            Print(GREEN, "[+] Session marked active.");
+        else
+            Print(RED, "[-] Failed to write session state.");
+        return 0;
+    }
+
+    if (doSessionStop) {
+        if (WriteSessionState(false))
+            Print(GREEN, "[+] Session marked inactive.");
+        else
+            Print(RED, "[-] Failed to write session state.");
+        return 0;
+    }
+
+    if (doSessionStatus) {
+        bool active = ReadSessionState();
+        Print(active ? GREEN : YELLOW, "[*] Session: %s", active ? "ACTIVE" : "INACTIVE");
+        if (active) {
+            FILETIME ft = GetSessionStart();
+            if (ft.dwLowDateTime || ft.dwHighDateTime) {
+                SYSTEMTIME st = {};
+                FileTimeToSystemTime(&ft, &st);
+                Print(CYAN, "[*] Started: %04d-%02d-%02d %02d:%02d:%02d UTC",
+                    st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+            }
+        }
+        return 0;
     }
 
     if (doStatus) {

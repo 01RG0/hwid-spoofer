@@ -5,6 +5,8 @@
 #include <wdm.h>
 
 #include "seeds.h"
+#include "nic.h"
+#include "raidunit.h"
 
 typedef struct _DEVICE_EXTENSION {
     PDEVICE_OBJECT  DeviceObject;
@@ -22,6 +24,7 @@ typedef struct _DEVICE_EXTENSION {
     PVOID           BtHook;
     PVOID           AudioHook;
     PVOID           TpmHook;
+    PVOID           NicHook;
 } DEVICE_EXTENSION, *PDEVICE_EXTENSION;
 
 /* init / cleanup declared in their respective .c files */
@@ -36,6 +39,8 @@ NTSTATUS InitUsbHook(VOID);
 NTSTATUS InitBtHook(VOID);
 NTSTATUS InitAudioHook(VOID);
 NTSTATUS InitTpmHook(VOID);
+NTSTATUS InitMountMgrHook(VOID);
+NTSTATUS InitRaidUnitHook(VOID);
 
 VOID CleanupSmbiosHook(VOID);
 VOID CleanupAcpiHook(VOID);
@@ -48,5 +53,7 @@ VOID CleanupUsbHook(VOID);
 VOID CleanupBtHook(VOID);
 VOID CleanupAudioHook(VOID);
 VOID CleanupTpmHook(VOID);
+VOID CleanupMountMgrHook(VOID);
+VOID CleanupRaidUnitHook(VOID);
 
 #endif /* DRIVER_H */
