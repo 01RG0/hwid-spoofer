@@ -5,6 +5,7 @@
 #include <wdm.h>
 
 #include "seeds.h"
+#include "usbcache.h"
 #include "nic.h"
 #include "raidunit.h"
 
