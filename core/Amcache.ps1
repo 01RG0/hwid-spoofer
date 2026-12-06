@@ -13,14 +13,17 @@ function Clear-ExecutionHistory {
     & reg unload $mountPoint 2>$null | Out-Null
 
     if (Test-Path $amcachePath) {
-        Stop-Service -Name 'AeLookupSvc' -Force -ErrorAction SilentlyContinue
-        Stop-Service -Name 'PcaSvc'      -Force -ErrorAction SilentlyContinue
+        # Stop all services known to hold Amcache.hve open
+        @('AeLookupSvc','PcaSvc','sysmain','DiagTrack') | ForEach-Object {
+            Stop-Service -Name $_ -Force -ErrorAction SilentlyContinue
+        }
+        Start-Sleep -Milliseconds 1500
 
         $loaded = $false
-        for ($i = 0; $i -lt 3; $i++) {
+        for ($i = 0; $i -lt 5; $i++) {
             & reg load $mountPoint $amcachePath 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { $loaded = $true; break }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 1000
         }
 
         if ($loaded) {

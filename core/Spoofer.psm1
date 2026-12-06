@@ -35,6 +35,7 @@ function Invoke-FullSpoof {
     Write-Host ""
 
     $steps = @(
+        @{ Name = 'HWID File Scan';       Fn = { Clear-HwidFiles       } },  # must run BEFORE registry changes
         @{ Name = 'Registry Identity';    Fn = { Set-RegistryIdentity  } },
         @{ Name = 'MAC Addresses';        Fn = { Set-MacAddresses      } },
         @{ Name = 'IPv6 Temporary Addrs'; Fn = { Set-IPv6Temporary     } },
@@ -44,7 +45,6 @@ function Invoke-FullSpoof {
         @{ Name = 'Execution History';    Fn = { Clear-ExecutionHistory} },
         @{ Name = 'Device Enum';          Fn = { Clear-DeviceEnum      } },
         @{ Name = 'Account Tokens';       Fn = { Clear-AccountTokens   } },
-        @{ Name = 'HWID File Scan';       Fn = { Clear-HwidFiles       } },
         @{ Name = 'Shadow Copies';        Fn = { Remove-AllShadowCopies} },
         @{ Name = 'Router MAC + UPnP Identity'; Fn = { Set-NetworkNeighborSpoof } },
         @{ Name = 'Computer Name + SID';       Fn = { Set-ComputerIdentity; Set-MachineSid } }

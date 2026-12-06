@@ -103,7 +103,7 @@ function Clear-NetworkNeighborCache {
     & netsh interface ip delete arpcache         2>$null | Out-Null
     & netsh interface ipv6 delete neighbors      2>$null | Out-Null
     Clear-DnsClientCache                         -ErrorAction SilentlyContinue
-    & nbtstat -R                                 2>$null | Out-Null
+    try { & nbtstat -R 2>$null | Out-Null } catch {}  # NetBT may not be loaded
 
     Write-Host "[+] Neighbor caches cleared." -ForegroundColor Green
 }
