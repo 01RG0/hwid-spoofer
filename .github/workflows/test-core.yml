@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify module loads and exports correct functions
-        shell: pwsh
+        shell: powershell  # Use Windows PS 5.1 — module targets PS 5.1 (#Requires -Version 5.1)
         run: |
           # Import without admin (functions exist but ops will fail — that's OK)
           $ErrorActionPreference = 'Stop'

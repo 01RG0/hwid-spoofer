@@ -1,6 +1,17 @@
 #include "mft.h"
+// Ensure Windows 10+ APIs are available before any SDK header
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#ifndef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A000000
+#endif
 #include <windows.h>
 #include <winioctl.h>
+// ZERO_DATA_INFORMATION fallback for older SDK installs
+#ifndef ZERO_DATA_INFORMATION
+typedef struct _ZERO_DATA_INFORMATION { LARGE_INTEGER FileOffset; LARGE_INTEGER BeyondFinalZero; } ZERO_DATA_INFORMATION;
+#endif
 #include <bcrypt.h>
 #include <stdio.h>
 #include <string>
